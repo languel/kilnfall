@@ -190,7 +190,9 @@ self.onmessage = async ({ data }) => {
       postMessage({ ready: true });
       return;
     }
-    const r = detector.detectForVideo(data.image, data.time);
+    const r = data.faceOnly
+      ? { landmarks: [], worldLandmarks: [] }
+      : detector.detectForVideo(data.image, data.time);
     let face = null;
     const pose = r.landmarks[0],
       img = data.image;
@@ -238,7 +240,7 @@ self.onmessage = async ({ data }) => {
         console.warn("Face unavailable", err);
       }
     }
-    const source = handMode(data.handsMode, pose, img);
+    const source = data.faceOnly ? "off" : handMode(data.handsMode, pose, img);
     if (source !== lastSource || data.epoch !== lastEpoch) {
       fallback = false;
       lastHands = [];

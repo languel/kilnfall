@@ -153,13 +153,24 @@ export async function stage(host, rig) {
   mesh.bind(new T.Skeleton(bones));
   mesh.frustumCulled = false;
   scene.add(mesh);
-  let iris;
-  async function character(name) {
-    if (name === "iris" && !iris) {
+  let iris, human;
+  async function prepareIris() {
+    if (!iris) {
       const { loadIris } = await import("./avatar.js");
       iris = await loadIris(bind);
       scene.add(iris.scene);
+      iris.scene.visible = false;
     }
+  }
+  async function character(name) {
+    if (name === "iris") await prepareIris();
+    if (name === "portrait" && !human) {
+      const { createPortrait } = await import("./portrait.js");
+      human = await createPortrait(mesh);
+      scene.add(human.mesh);
+    }
+    if (human) human.mesh.visible = name === "portrait";
+    host.parentElement.classList.toggle("portrait", name === "portrait");
     if (iris) iris.scene.visible = name === "iris";
     mesh.visible = name === "soma";
   }
@@ -347,7 +358,12 @@ export async function stage(host, rig) {
       }
       points[i].copy(bind[i]).applyQuaternion(b.quaternion).add(b.position);
     });
-    if (iris?.scene.visible) iris.draw(bones, points, pose, settings);
+    const portraitOn = human?.mesh.visible;
+    const compareIris = portraitOn && lab?.mode === "iris" && iris;
+    if (iris?.scene.visible || compareIris)
+      iris.draw(bones, points, pose, settings);
+    if (portraitOn && !split)
+      human.update(bones[6], lab?.solved ?? pose, settings, lab?.coupling ?? 0);
     if (overlay.visible) {
       links.forEach((idx, i) => {
         nodes[i].position.copy(points[idx]);
@@ -372,7 +388,11 @@ export async function stage(host, rig) {
       orbit.target.copy(target);
     }
     orbit.update();
-    if (!iris?.scene.visible || !lab) {
+    if (
+      (!iris?.scene.visible && !portraitOn) ||
+      !lab ||
+      (portraitOn && !split)
+    ) {
       renderer.render(scene, cam);
       return;
     }
@@ -392,12 +412,17 @@ export async function stage(host, rig) {
     renderer.setScissorTest(true);
     for (const right of [false, true]) {
       mesh.visible = !right && compareSoma;
-      iris.scene.visible = !mesh.visible;
-      iris.applyFace(
-        right ? lab.solved : lab.raw,
-        settings,
-        right ? lab.coupling : 0,
-      );
+      if (iris) iris.scene.visible = !!compareIris && !right;
+      human.mesh.visible = right || (!compareSoma && !compareIris);
+      if (iris?.scene.visible)
+        iris.applyFace(lab.solved, settings, lab.coupling);
+      if (human.mesh.visible)
+        human.update(
+          bones[6],
+          right ? lab.solved : lab.raw,
+          settings,
+          right ? lab.coupling : 0,
+        );
       const x = right ? half : 0,
         width = right ? w - half : half;
       renderer.setViewport(x, 0, width, h);
@@ -479,6 +504,7 @@ export async function stage(host, rig) {
     drag,
     feet,
     character,
+    prepareIris,
     focus(value) {
       focus = value;
       home();

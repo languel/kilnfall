@@ -41,9 +41,10 @@
               <select
                 id="character"
                 aria-label="Character"
-                title="SOMA is the lightweight study rig. Iris loads a textured character with 51 expression shapes."
+                title="SOMA Human adds procedural skin and a full facial rig to SOMA. Iris is the MakeHuman comparison."
               >
                 <option value="soma">SOMA</option>
+                <option value="portrait">SOMA Human</option>
                 <option value="iris">Iris</option>
               </select>
             </h1>
@@ -73,8 +74,8 @@
           </div>
         </div>
         <div id="panes" hidden>
-          <div id="paneLeft"><i>A</i><span>Iris · Direct</span></div>
-          <div id="paneRight"><i>B</i><span>Iris · Solved</span></div>
+          <div id="paneLeft"><i>A</i><span>Human · Direct</span></div>
+          <div id="paneRight"><i>B</i><span>Human · Solved</span></div>
         </div>
         <div id="notice" hidden></div>
         <div class="foot">
@@ -94,6 +95,21 @@
               <i data-lucide="activity"></i>Study</button
             ><button id="camera"><i data-lucide="video"></i>Camera</button
             ><button id="file"><i data-lucide="file-video"></i>Video</button>
+          </div>
+          <div id="faceLibrary">
+            <label
+              class="labSelect"
+              title="Track a Médiathèque film locally. Choosing another clip clears the current take."
+              >Médiathèque
+              <select id="film">
+                <option value="">Choose a clip</option>
+                <option value="speech">Je vous aime · Lips</option>
+                <option value="wink">Maria · Wink</option>
+                <option value="eyes">Cesare · Eyes</option>
+                <option value="sneeze">Fred Ott · Sneeze</option>
+              </select>
+            </label>
+            <a id="filmLink" target="_blank" rel="noopener" hidden></a>
           </div>
           <div id="presets"></div>
           <div id="archive">
@@ -250,12 +266,13 @@
           <h2>Face response</h2>
           <label
             class="labSelect"
-            title="Compare the direct Iris curves or SOMA’s simpler rig with the enhanced Iris solve. Both panes share timing and camera position."
+            title="Compare SOMA Human with its direct response, the original SOMA or Iris. Both panes share timing and camera position."
             >Compare
             <select id="compare">
-              <option value="direct">Iris direct</option>
+              <option value="direct">Human direct</option>
               <option value="soma">SOMA</option>
-              <option value="single">Solved only</option>
+              <option value="iris">Iris</option>
+              <option value="single" selected>Solved only</option>
             </select>
           </label>
           <div
@@ -278,7 +295,8 @@
             >Expression coupling<output id="couplingValue">85%</output></label
           >
           <input type="range" id="coupling" min="0" max="100" value="85" />
-          <label title="Use the enhanced Iris curves in Puppet studio as well."
+          <label
+            title="Use solved curves on SOMA Human and Iris in Puppet studio."
             >Apply to studio<input type="checkbox" id="studioSolve" checked
           /></label>
           <details open>

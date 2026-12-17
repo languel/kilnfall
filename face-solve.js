@@ -140,6 +140,7 @@ export function refine(
     s.mouthClose = mix(s.mouthClose, s.jawOpen * seal, 0.8 * evidence);
   }
   const correct = (k, target) => (s[k] = mix(s[k], unit(target), coupling));
+  const initialBlink = { Left: s.eyeBlinkLeft, Right: s.eyeBlinkRight };
   correct("mouthClose", Math.min(s.mouthClose, s.jawOpen));
   for (const side of sides) {
     const smile = s["mouthSmile" + side],
@@ -154,7 +155,13 @@ export function refine(
       "eyeWide" + side,
       (s["eyeWide" + side] + 0.09 * s["browOuterUp" + side]) * (1 - blink),
     );
-    correct("eyeBlink" + side, blink * 1.16);
+    // A unilateral wink often gets much lower scores than a bilateral blink.
+    const other = initialBlink[side === "Left" ? "Right" : "Left"];
+    correct(
+      "eyeBlink" + side,
+      blink * 1.16 +
+        0.46 * unit((blink - other - 0.16) / 0.32) * unit(blink / 0.47),
+    );
     correct("mouthFrown" + side, s["mouthFrown" + side] * (1 - smile));
     correct("mouthSmile" + side, smile * (1 - 0.65 * s.mouthPucker));
     correct(

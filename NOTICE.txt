@@ -28,3 +28,9 @@ Optional Médiathèque studies stream CMU 13_04, 137_26 and 13_26 from
 https://languel.github.io/mediatheque/site/
 Carnegie Mellon University Graphics Lab Motion Capture Database.
 Supported by NSF EIA-0196217. http://mocap.cs.cmu.edu/
+
+SOMA Human is a procedural adaptation of SOMA with head subdivision,
+baked visibility, custom materials, eyes, teeth and facial animation.
+Optional film references stream from https://languel.github.io/mediatheque/
+Demenÿ, Je vous aime (1891), Fred Ott's Sneeze (1894),
+The Cabinet of Dr. Caligari (1920) and Metropolis (1927).

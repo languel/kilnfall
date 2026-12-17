@@ -2,7 +2,7 @@
 
 [Launch Puppet Studio](https://languel.github.io/kilnfall/) · [Open Face lab](https://languel.github.io/kilnfall/?lab=face) · [CI and deployments](https://github.com/languel/kilnfall/actions)
 
-Drive SOMA or Iris with a webcam, local video or scripted studies. Use a current browser with WebGL 2. Start with **Track sample footage**, then try **Camera** and allow video access.
+Drive SOMA, SOMA Human or Iris with a webcam, local video or scripted studies. Use a current browser with WebGL 2. Start with **Track sample footage**, then try **Camera** and allow video access.
 
 ## Run locally
 
@@ -39,6 +39,12 @@ These studies use shoulder-relative arm paths, approximate head angles and the e
 3. Change **Estimate elbows**, **Confidence response**, smoothing or joint limits during the loop. Each pass starts from the first pose with fresh physics and tracking history. The tracker selections stay fixed for the take because they change what is captured.
 4. **Clear** discards the take and resumes the source. Stopping or changing input also discards the take.
 
+## SOMA Human
+
+Face lab opens with **SOMA Human**. Select it in Puppet studio to use the same rig for body motion. The head is subdivided from the existing SOMA mesh. The build bakes diffuse visibility from 144 directions. The browser generates skin, eyes, teeth, short hair, clothing and regional facial deformations. These are artistic approximations. The actor’s proportions calibrate movement without changing the avatar’s identity.
+
+Choose a **Médiathèque** clip in Face lab to run the same tracker on [Demenÿ speaking](https://languel.github.io/kilnfall/?lab=face&clip=speech), [Maria’s wink](https://languel.github.io/kilnfall/?lab=face&clip=wink), [Cesare opening his eyes](https://languel.github.io/kilnfall/?lab=face&clip=eyes) or [Fred Ott sneezing](https://languel.github.io/kilnfall/?lab=face&clip=sneeze). The two GIF sources use Médiathèque’s MP4 encodes for video timing. These close-ups use the face tracker alone in the lab. The older footage includes heavy makeup, head turns and blurred frames. Tracking can drop during quick movement. The 12-second recording limit also applies to excerpts from longer clips.
+
 ## Iris and expression tracking
 
 Choose **Iris** from the character menu at the upper left. It loads a textured, clothed MakeHuman avatar on demand (8.7 MiB) and reuses the SOMA motion controller. Different limb lengths can shift its hand and foot contacts. Try **Study → Preview expressions**, or select **Face** in the view menu with Camera or Video. Choose **Auto view** to return to body framing.
@@ -53,8 +59,8 @@ Open [Face lab](https://languel.github.io/kilnfall/?lab=face) to compare two res
 
 1. Frame your face close enough to see both eyes. Relax for half a second and click **Set neutral face**. This takes the median of clear frames in the last 340 ms, up to 12 samples. It calibrates resting proportions and channel offsets. The avatar keeps its own facial identity.
 2. Click **Record motion**, try a slow asymmetric smile, a wink, then say “mm”, “ee”, “oh”. Click **Loop take** and drag the timeline to pause on a frame. The preview shows recorded landmarks without storing camera images.
-3. **Iris direct** uses the calibrated, filtered expression scores. **Iris solved** adds geometry and coordinated motion. Both views share the camera, mirror setting and timing. Choose **SOMA** for the simpler rig or **Solved only** for a single close-up.
-4. **Landmark influence** uses distances measured in a head-relative frame for eyelids, gaze, brows, lip separation, mouth corners and jaw. Small faces, profile views and cropped landmarks reduce the weight. **Expression coupling** coordinates eyes, cheeks and mouth and drives six additional Iris shapes for cheek lift, compressed brows, rounded lips and chin tension. Try both sliders at zero for a baseline. **Apply to studio** enables the enhanced response on Iris when you leave the lab.
+3. **Human direct** uses the calibrated, filtered expression scores. **Human solved** adds geometry and coordinated motion. Both views share the camera, mirror setting and timing. Choose **SOMA** for the simpler rig, **Iris** for the MakeHuman comparison or **Solved only** for a single close-up.
+4. **Landmark influence** uses distances measured in a head-relative frame for eyelids, gaze, brows, lip separation, mouth corners and jaw. Small faces, profile views and cropped landmarks reduce the weight. **Expression coupling** coordinates eyes, cheeks and mouth and drives six additional Iris shapes for cheek lift, compressed brows, rounded lips and chin tension. Try both sliders at zero for a baseline. **Apply to studio** enables the enhanced response on SOMA Human and Iris when you leave the lab.
 
 The curve monitor shows selected channels before controller gains. The solver holds brief tracking losses and then eases toward rest. Single-camera depth and gaze are estimates. Extreme expressions can still cause lip or eyelid intersections.
 
@@ -62,7 +68,7 @@ The curve monitor shows selected channels before controller gains. The solver ho
 
 During a loop, **Unreal CSV** downloads the solved, mirrored-as-displayed expression curves with controller gains. Enable Epic’s [Live Link Face Importer](https://dev.epicgames.com/documentation/en-us/unreal-engine/API/PluginIndex/LiveLinkFaceImporter) in Unreal, restart the editor if prompted, then import the CSV in the Content Browser. The result is a Level Sequence with a Live Link track. A target character still needs a compatible subject and curve mapping.
 
-The export samples at 60 fps by linear interpolation. It includes 51 expression channels and estimated head rotation in radians. The required tongue-out and six eye rotation fields stay at zero. Gaze uses the eye-look curves. Iris-specific mesh deformations stay in the browser. This is file interchange only. Live streaming and final playback on a MetaHuman are unverified.
+The export samples at 60 fps by linear interpolation. It includes 51 expression channels and estimated head rotation in radians. The required tongue-out and six eye rotation fields stay at zero. Gaze uses the eye-look curves. Character-specific mesh deformations stay in the browser. This is file interchange only. Live streaming and final playback on a MetaHuman are unverified.
 
 **Capture JSON** preserves take timestamps, unmirrored source scores, matrices, the 478-point mesh when visible, calibration, gains and solved curves. Treat these downloads as sensitive face data. Save before clearing the take or switching sources.
 
@@ -112,6 +118,8 @@ Hover over a label or focus it with Tab for a short explanation. **Hold pose** f
 - view.js maps simulated world transforms onto the SOMA bind pose. hands.js uses estimated palm direction, smoothed per-digit curl and procedural knuckle bends. The jaw rotates around its bind pivot and procedural facial shapes deform the skin. This prototype has no arbitrary rig importer, muscle model, validated physiological parameters, locomotion or free balance. Mass, gains, joint limits and torque values are design estimates.
 
 ## Verification
+
+With the local server running, `node portrait-check.mjs` captures expression studies and character comparisons. Run `node film-check.mjs` to check detection and curve ranges on the four remote clips.
 
 Run `npm test` for 20 seconds of scripted movement, torque checks, study anchor drift, soft limit overshoot, contact detection, independent leg lifts, mirrored retargeting, mode switching gain stress tests, foot locks and release, finger curl and shoulder constraints. Run `node tuning-check.mjs` with the server and sample available for a controller and tooltip check. With the dev server running and Chrome installed, `node browser.mjs` exercises the controls, video, tracking and a synthetic camera in headless Chrome. It writes local screenshots. `npm run build` creates a local production build for serving at the root of a loopback HTTP server.
 

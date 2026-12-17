@@ -58,3 +58,4 @@ copyFileSync(
   "public/vision.js",
 );
 for (const f of ["tracker.js", "NOTICE.txt"]) copyFileSync(f, "public/" + f);
+await import("./portrait-bake.mjs");

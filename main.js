@@ -294,6 +294,22 @@ function stop() {
 }
 const example =
   "https://raw.githubusercontent.com/toyxyz/toyxyz_RGBMocap/5aae274434c49b8d85554a9645a1adf967abcef1/docs/samples/motion-capture.mp4";
+const films = {
+  speech: [
+    "animdemeny-je-vous-aime-planche",
+    "mp4",
+    "Demenÿ · Je vous aime, 1891",
+  ],
+  wink: ["metropolis-1927-maria-wink", "webm", "Metropolis, 1927"],
+  eyes: [
+    "caligari-1920-cesare-awakens",
+    "webm",
+    "The Cabinet of Dr. Caligari, 1920",
+  ],
+  sneeze: ["hapci-fr", "mp4", "Fred Ott’s Sneeze, 1894"],
+};
+$("film").onchange = () =>
+  source($("film").value ? "file" : "demo", null, $("film").value);
 let sample = false;
 $("sample").hidden = false;
 $("sample").onclick = () => source("file", example);
@@ -311,7 +327,21 @@ function issue(msg) {
   source("demo");
   notice(msg);
 }
-async function source(type, file) {
+async function source(type, file, film = "") {
+  $("film").value = film;
+  $("filmLink").hidden = !film;
+  const root = "https://languel.github.io/mediatheque/";
+  if (film) {
+    const [id, ext, title] = films[film];
+    file = root + "items/" + id + "/media." + ext;
+    $("filmLink").href = root + "#/" + id;
+    $("filmLink").textContent = title + " ↗";
+  }
+  const locationUrl = new URL(location.href);
+  if (film) locationUrl.searchParams.set("clip", film);
+  else locationUrl.searchParams.delete("clip");
+  window.history.replaceState(null, "", locationUrl);
+
   stop();
   mode = type;
   sample = file === example;
@@ -326,7 +356,7 @@ async function source(type, file) {
   $("archive").hidden = $("presets").hidden = type !== "demo";
   requestNumber++;
   $("input").hidden = type === "demo";
-  $("expressions").hidden = type !== "demo" || $("character").value !== "iris";
+  $("expressions").hidden = type !== "demo" || $("character").value === "soma";
   if (
     !lab.active &&
     type !== "demo" &&
@@ -362,8 +392,8 @@ async function source(type, file) {
         if (id === session) issue("Camera disconnected");
       };
     } else {
-      if (sample) {
-        const response = await fetch(example);
+      if (sample || film) {
+        const response = await fetch(file);
         if (!response.ok)
           throw new Error("Sample unavailable. Select a local video.");
         file = await response.blob();
@@ -649,6 +679,8 @@ async function detect(now) {
         time: now,
         mediaTime,
         epoch: frameEpoch,
+        faceOnly:
+          lab.active && !!$("film").value && $("faceMode").value !== "off",
         handsMode: $("handsMode").value,
         faceMode: $("faceMode").value,
       },
@@ -710,13 +742,14 @@ async function run() {
     notice(picker.value === "iris" ? "Loading Iris…" : "");
     try {
       await view.character(picker.value);
-      $("expressions").hidden = mode !== "demo" || picker.value !== "iris";
+      $("expressions").hidden = mode !== "demo" || picker.value === "soma";
       if (picker.value === "soma" && preset === "Expressions") choose("Rest");
       notice();
     } catch (err) {
       console.error(err);
       picker.value = "soma";
-      notice("Could not load Iris. SOMA is still available.");
+      await view.character("soma");
+      notice("Could not load character. SOMA is still available.");
     } finally {
       picker.disabled = false;
     }
@@ -753,14 +786,15 @@ async function run() {
         group: $("feedback").dataset.group,
         preset,
       };
-      $("character").value = "iris";
+      $("character").value = "portrait";
       await $("character").onchange();
-      if ($("character").value !== "iris") {
+      if ($("character").value === "soma") {
         $("studioTab").disabled = $("faceTab").disabled = false;
         return;
       }
     }
     lab.active = active;
+    if (active) $("compare").onchange();
     document.body.classList.toggle("lab-active", active);
     $("panes").hidden = $("labPanel").hidden = !active;
     for (const id of ["faceTab", "studioTab"]) {
@@ -792,10 +826,19 @@ async function run() {
   }
   $("studioTab").onclick = () => workspace(false);
   $("faceTab").onclick = () => workspace(true);
-  $("compare").onchange = () => {
+  $("compare").onchange = async () => {
+    if ($("compare").value === "iris") {
+      try {
+        await view.prepareIris();
+      } catch (err) {
+        console.error(err);
+        $("compare").value = "single";
+        notice("Iris unavailable.");
+      }
+    }
     $("panes").classList.toggle("single", $("compare").value === "single");
     $("paneLeft").querySelector("span").textContent =
-      $("compare").value === "soma" ? "SOMA" : "Iris · Direct";
+      { soma: "SOMA", iris: "Iris" }[$("compare").value] || "Human · Direct";
   };
   $("play").onclick = () => pause(!paused);
   function rewind() {
@@ -1009,7 +1052,7 @@ async function run() {
     motion.revision = revision;
     motion.held = held || paused;
     motion.trails = !close && mode !== "demo" && $("trails").checked;
-    if ($("character").value === "iris")
+    if ($("character").value !== "soma")
       motion.lab = lab.draw(pose, mode === "demo", mirror, now);
     view.draw(pose, paused ? 0 : elapsed, motion);
     const readout = travel.calibrated
@@ -1031,13 +1074,13 @@ async function run() {
           : "Foot lock off"
         : "Studies use fixed feet. Try a video or camera to tune foot lock.",
       Face:
-        $("character").value === "iris"
+        $("character").value !== "soma"
           ? mode === "demo" && preset === "Expressions"
             ? "Preview · smile, blink, gaze and lips"
             : lastOverlay?.face
-              ? "Iris · 51 expression channels"
+              ? "51 expression channels"
               : "Use Camera or Video with your face in view."
-          : "Select Iris above the stage for full facial expressions.",
+          : "Select SOMA Human or Iris above the stage for full facial expressions.",
       Shoulders: "Try Reach to check overhead motion.",
       Hands: rig.tracking
         ? handStates
@@ -1057,8 +1100,12 @@ async function run() {
     requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);
-  if (new URLSearchParams(location.search).get("lab") === "face")
+  if (new URLSearchParams(location.search).get("lab") === "face") {
     await workspace(true);
+    const clip = new URLSearchParams(location.search).get("clip");
+    if (lab.active && Object.hasOwn(films, clip))
+      await source("file", null, clip);
+  }
 }
 run().catch((e) => {
   console.error(e);

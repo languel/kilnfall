@@ -832,3 +832,38 @@ label:has(#mirror) {
 .lab-active #monitor.replay video {
   height: 225px;
 }
+#scene.portrait {
+  background: radial-gradient(
+    ellipse at 50% 36%,
+    #525962,
+    #242930 65%,
+    #101318
+  );
+}
+.portrait #hint {
+  color: #f4f2e8;
+}
+.portrait #paneRight {
+  border-color: #ffffff30;
+}
+body:not(.lab-active) #faceLibrary {
+  display: none;
+}
+#faceLibrary {
+  margin: 12px 0 4px;
+}
+#faceLibrary select {
+  max-width: 62%;
+  font-size: 12px;
+}
+#filmLink {
+  font-size: 12px;
+  color: var(--muted);
+}
+.portrait .top h1,
+.portrait .top .mono {
+  color: white;
+}
+.portrait #character:hover {
+  color: #242930;
+}

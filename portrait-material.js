@@ -1,0 +1,191 @@
+import * as T from "three";
+
+// Stable detail in undeformed model space. The noise is shared by skin,
+// hair and irises, with mipmaps for distant views and mobile displays.
+function grain() {
+  let seed = 731;
+  const bytes = Uint8Array.from({ length: 256 * 256 * 4 }, () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed >>> 24;
+  });
+  const map = new T.DataTexture(bytes, 256, 256);
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.magFilter = T.LinearFilter;
+  map.minFilter = T.LinearMipmapLinearFilter;
+  map.generateMipmaps = map.needsUpdate = true;
+  return map;
+}
+const noise = grain();
+const common = `
+varying vec3 restP;
+varying vec3 N;
+varying float visibility;
+`;
+const vertex =
+  common +
+  `
+#include <common>
+#include <skinning_pars_vertex>
+#ifdef USE_SKINNING
+ attribute vec3 neutral;
+ attribute float ao;
+#endif
+void main(){
+ #include <beginnormal_vertex>
+ #include <skinbase_vertex>
+ #include <skinnormal_vertex>
+ #include <defaultnormal_vertex>
+ #include <begin_vertex>
+ #include <skinning_vertex>
+ #include <project_vertex>
+ N=transformedNormal;
+ #ifdef USE_SKINNING
+ restP=neutral*1000.;
+ visibility=ao;
+ #else
+ restP=position;
+ visibility=1.;
+ #endif
+}
+`;
+const shared =
+  common +
+  `
+uniform sampler2D grain;
+uniform vec3 tone;
+uniform float hair;
+uniform float power;
+uniform float warmth;
+uniform vec2 gaze;
+uniform float blink;
+vec3 light=normalize(vec3(-.8,.82,.84));
+vec3 back=normalize(vec3(.84,.56,-.57));
+vec3 V=vec3(0.,0.,1.);
+float mask(vec2 p,vec2 c,vec2 r){vec2 d=(p-c)/r;return exp(-dot(d,d));}
+vec3 speck(vec2 p){return texture2D(grain,p/256.).rgb;}
+float glint(vec3 n,vec3 l,float exponent){
+ return pow(max(0.,dot(n,normalize(l+V))),exponent);
+}
+vec3 film(vec3 c){
+ c=max(c*power,vec3(0.));
+ return clamp(c*(2.51*c+.03)/(c*(2.43*c+.59)+.14),0.,1.);
+}
+`;
+const skin = `
+void main(){
+ vec3 p=restP;
+ float x=abs(p.x),y=p.y-1600.,z=p.z;
+ vec2 q=vec2(x,y);
+ float front=smoothstep(40.,72.,z);
+ vec2 uv=vec2(p.x+.41*p.z,y-.24*p.z);
+ vec3 big=speck(uv*.13);
+ vec3 small=speck(uv*.69);
+ vec3 fine=speck(uv*3.7);
+ vec3 dust=speck(uv*8.);
+ float cheek=mask(q,vec2(42.,21.),vec2(25.,18.))*front;
+ float nose=mask(q,vec2(0.,14.),vec2(19.,18.))*front;
+ float ear=smoothstep(66.,78.,x)*smoothstep(-32.,6.,y)*(1.-smoothstep(56.,80.,y));
+ float eye=mask(q,vec2(32.,48.),vec2(21.,14.))*front;
+ float mouthY=y+21.+.9*smoothstep(15.,25.,x);
+ float lipTop=8.4+1.8*exp(-pow(abs(x-6.)*.22,2.));
+ float lipWidth=1.-smoothstep(4.,29.,x);
+ float lip=(1.-smoothstep(-1.1,1.25,abs(mouthY)-mix(10.4,lipTop,step(0.,mouthY))*lipWidth+.55))*smoothstep(72.,83.,z)*(1.-smoothstep(22.,28.,x));
+ float cavity=mask(q,vec2(0.,-19.),vec2(25.,18.))*(1.-smoothstep(72.,85.,z));
+ float lipRidge=speck(vec2(p.x*2.2,y*.21)).x;
+ float blush=cheek*.44+nose*.31+ear*.78+eye*.52;
+ vec3 skin=tone*vec3(1.+.07*blush,1.-.25*blush,1.-.16*blush);
+ skin*=1.+(big.g-.5)*.095+(small.g-.5)*.085+(fine.x-.5)*.075;
+ skin*=mix(vec3(1.),vec3(.88,.79,.73),smoothstep(.68,.97,small.r)*front);
+ skin=mix(skin,skin*vec3(.84,.54,.62)*(.85+.24*lipRidge),lip);
+ skin*=1.-.87*cavity;
+ float beard=front*(1.-smoothstep(-12.,13.,y-.29*x))*(1.-mask(q,vec2(0.,-20.),vec2(31.,18.)));
+ skin=mix(skin,skin*vec3(.57,.65,.72),beard*(.36+.64*smoothstep(.64,.87,fine.b)));
+ // Brow density and fine, outward-swept fibres.
+ float arch=68.+6.*sin(clamp((x-15.)/43.,0.,1.)*3.45)-.13*(x-28.);
+ float t=y-arch;
+ float bw=4.6-2.5*smoothstep(31.,57.,x);
+ float fibers=speck(vec2(x*.58,(t-.30*x)*5.)).r;
+ float brows=front*smoothstep(9.,17.,x)*(1.-smoothstep(46.,59.,x))*
+ (1.-smoothstep(bw*.22,bw+1.7,abs(t)+1.7*(fibers-.45)));
+ float lids=front*mask(q,vec2(32.,47.),vec2(14.,8.));
+ skin*=1.-.29*lids;
+ float lash=mask(q,vec2(32.,51.4),vec2(13.,1.7))*front;
+ skin*=1.-.8*lash;
+ // Short cropped hair. The temples recede toward the ears.
+ float line=111.+.13*x-24.*smoothstep(36.,63.,x)-48.*smoothstep(59.,73.,x);
+ line=mix(1.+.32*x,line,smoothstep(-70.,44.,z));
+ float scalp=smoothstep(line-4.,line+6.,y+3.*(small.b-.5)+4.*(fine.r-.5))*(1.-ear)*hair;
+ float strands=speck(vec2(uv.x*4.6,uv.y*1.2)).r;
+ skin=mix(skin,vec3(.014,.009,.008)*(.46+strands),scalp*(.97+.03*fine.b));
+ skin=mix(skin,vec3(.028,.015,.011),brows*(.66+.34*fibers));
+ // High knit collar and fitted long-sleeved suit.
+ float suit=(1.-smoothstep(-102.,-101.4,y))*(1.-smoothstep(520.,565.,x));
+ float rib=.5+.5*cos(atan(p.x,p.z+32.)*167.);
+ vec3 knit=vec3(.019,.026,.034)*(.91+.05*rib+.12*fine.r);
+ skin=mix(skin,knit,suit);
+ float pore=.108+.03*nose+.05*scalp;
+ vec3 n=normalize(N+vec3(fine.rg-.5,0.)*pore+vec3(dust.rg-.5,0.)*.044);
+ float facing=max(0.,dot(n,V));
+ float occ=clamp(visibility,0.,1.);
+ occ=pow(occ,1.6)*.96+.04;
+ float key=dot(n,light);
+ vec3 wrap=vec3(.41,.24,.18);
+ vec3 direct=max(vec3(0.),(key+wrap)/(1.+wrap));
+ vec3 fill=mix(vec3(.095,.086,.084),vec3(.23,.292,.405),n.y*.5+.5);
+ float rim=max(0.,dot(n,back));
+ vec3 radiance=skin*(direct*vec3(1.01,.96,.92)*warmth+fill+rim*vec3(.98,1.28,1.65))*occ;
+ radiance+=skin*vec3(.34,.054,.025)*max(0.,-key)*(.15+ear)*occ;
+ float oil=.42+.7*nose+.28*cheek+.72*lip;
+ float rough=glint(n,light,30.)*.052+glint(n,light,124.)*.037;
+ radiance+=(rough*oil+glint(n,back,36.)*vec3(.19,.23,.31))*occ*(1.-.86*suit)*(1.-.86*scalp);
+ radiance+=vec3(.04,.053,.066)*pow(1.-facing,4.)*occ*(.23+rim);
+ gl_FragColor=vec4(film(radiance),1.);
+ #include <colorspace_fragment>
+}
+`;
+const eye = `
+void main(){
+ vec3 n=normalize(N);
+ vec2 p=(restP.xy-gaze)*vec2(1.10,.97);
+ float d=length(p);
+ float angle=atan(p.y,p.x);
+ float fibre=speck(vec2(angle*29.,d*6.)).r;
+ float strand=speck(vec2(angle*73.,d*14.)).b;
+ float shade=(1.-smoothstep(-.03,.4,restP.y+blink*.64))*.43+.065;
+ shade*=1.-.7*smoothstep(.4,.92,abs(restP.x));
+ vec3 sclera=vec3(.53,.46,.41);
+ vec3 iris=mix(vec3(.13,.067,.023),vec3(.068,.095,.076),smoothstep(.18,.34,d));
+ iris*=.32+.86*fibre+.57*strand;
+ iris*=1.-.89*smoothstep(.34,.415,d);
+ iris=mix(vec3(.003,.002,.002),iris,smoothstep(.167,.189,d));
+ vec3 color=mix(iris,sclera,smoothstep(.413,.448,d));
+ color*=shade*(.45+.64*max(dot(n,light),0.));
+ color+=vec3(.12,.16,.21)*smoothstep(.08,.42,n.y)*shade;
+ color+=glint(n,normalize(vec3(-.47,.38,1.)),570.)*vec3(3.,2.6,2.1)+glint(n,normalize(vec3(.75,.24,1.)),420.)*.21;
+ gl_FragColor=vec4(film(color),1.);
+ #include <colorspace_fragment>
+}
+`;
+const dental = `
+void main(){
+ vec3 n=normalize(N);
+ vec3 color=tone*(.33+.36*max(0.,dot(n,light)))*(.77-.24*restP.y);
+ gl_FragColor=vec4(film(color),1.);
+ #include <colorspace_fragment>
+}
+`;
+export function portraitMaterial(type, tone) {
+  return new T.ShaderMaterial({
+    vertexShader: vertex,
+    fragmentShader: shared + { skin, eye, dental }[type],
+    uniforms: {
+      tone: { value: new T.Color(tone) },
+      power: { value: 1 },
+      warmth: { value: 1 },
+      hair: { value: 1 },
+      grain: { value: noise },
+      gaze: { value: new T.Vector2() },
+      blink: { value: 0 },
+    },
+  });
+}
