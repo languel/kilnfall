@@ -1,3 +1,4 @@
+import { guideChin } from "./chin.js";
 import { fuseWrists, reliability, independentHands } from "./fusion.js";
 import { rest } from "./rig.js";
 import { retarget } from "./motion.js";
@@ -43,7 +44,6 @@ export function solveInput(
   }
   if (!p && !face && !handOnly) return null;
   if (!p) p = { ...rest };
-  armMemory(p, w, mirror, history);
   const states = handTargets(p, w, found, mirror, history, poseOnly);
   const eyes = face?.points?.slice(1, 3);
   const pixels = eyes
@@ -63,6 +63,11 @@ export function solveInput(
     p.look = bodyLook + (p.look - bodyLook) * quality;
     p.nod = bodyNod + (p.nod - bodyNod) * quality;
   }
+  for (const [i, status] of stats.entries()) {
+    if (status.chin)
+      guideChin(p, (i === 0) !== mirror ? "L" : "R", status.contactWeight);
+  }
+  armMemory(p, w, mirror, history);
   const legs = [0, 1].filter((i) => ok(23 + i, 25 + i, 27 + i)).length;
   const label = hips
     ? ["Hips tracked", "One leg tracked", "Both legs tracked"][legs]

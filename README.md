@@ -23,8 +23,14 @@ GitHub Actions tests pull requests and pushes to main, including a Chromium smok
 
 1. Try **Reach**, **Guard**, **Squat** and **Rest**. Drag near either wrist for a temporary frontal arm override. Release to follow the source again. Drag empty space to orbit, right-drag to pan and scroll to zoom. The three viewport buttons show the skeletal landmarks, switch to profile and reset the view.
 2. Pick **Track sample footage** to drive the puppet with the four-second sample. **Video** accepts another local file. The moving line overlay in the small preview shows the detected pose.
-3. Pick **Camera** to request video only. Stand facing the lens with both shoulders and hips visible. Keep both hips, knees and ankles visible for separate leg tracking. The stage label shows how many legs are visible. Mirror swaps anatomical sides and flips the preview. **Stop input** stops the camera and returns to the study. Pausing the simulation alone leaves the camera connected. Video frames stay in the browser.
+3. Pick **Camera** to request video only. The browser requests 1080p at 30 fps and displays the actual resolution received. Stand facing the lens with both shoulders and hips visible. Keep both hips, knees and ankles visible for separate leg tracking. The stage label shows how many legs are visible. Mirror swaps anatomical sides and flips the preview. **Stop input** stops the camera and returns to the study. Pausing the simulation alone leaves the camera connected. Video frames stay in the browser.
 4. Lower smoothing to reduce lag. Lower damping to see overshoot. Increase strength for tighter following. The graph shows the largest absolute commanded joint torque as a fraction of that drive's cap. Self-contacts counts MuJoCo contact points. The tracking time measures frame submission to worker response, excluding sensor, smoothing, dynamics and display latency.
+
+## Médiathèque references
+
+**Study → Médiathèque** streams one CMU motion file on demand. Try [Chin rest](https://languel.github.io/mediatheque/site/#/cmu-everyday-chin-rest-13-04), [Coffee mug](https://languel.github.io/mediatheque/site/#/cmu-everyday-coffee-mug-137-26) or [Direct traffic](https://languel.github.io/mediatheque/site/#/cmu-everyday-direct-traffic-13-26). The menu opens an upper-body view. The source link gives the clip and credits.
+
+These studies use shoulder-relative arm paths, approximate head angles and the existing planted lower body. Chin rest loops 12.7–17.7 seconds of CMU 13_04, with a reach correction near the face to account for the puppet’s proportions. The BVH has limited hand data, so the studies use the resting finger controls. Use Camera or Video for actual finger and face detection. Run `node archive-check.mjs` to exercise all three sources.
 
 ## Repeat a gesture
 
@@ -51,7 +57,7 @@ Gold markers and **Face** in the preview indicate face detection. **Motion → F
 
 In Camera or Video, **Hands → Auto** searches the whole frame when wrists are weak, close or crossed. For small visible hands it uses wrist crops, also retrying for a missing hand after a full-frame search. Try **Full frame** for calls, **Wrist crops** for distant performers and **Body only** to explicitly use coarse finger estimates. **Face → Auto** skips small faces, **Always** tries each frame and **Off** uses basic head motion. Off skips inference, but the models still load.
 
-Blue lines mark raw hand detections. **21 points** means the dedicated hand model is driving that side. **Held** retains the last reliable finger pose, even through prolonged occlusion. **Waiting** needs a clear observation. In a cropped shot the solver requires two spatially consistent hand detections to take control. When knuckles remain near the chin, **chin** indicates a face-relative wrist reference. It bridges up to 450 ms of lost hand data and releases on a clear withdrawal. This estimates proximity in the image and cannot establish physical contact.
+Blue lines mark raw hand detections. **21 points** means the dedicated hand model is driving that side. **Held** retains the last reliable finger pose, even through prolonged occlusion. **Waiting** needs a clear observation. In a cropped shot the solver requires two spatially consistent hand detections to take control. When knuckles remain near the chin, **chin** indicates a face-relative wrist reference. It guides the arm toward the character’s chin, bridges up to 450 ms of lost hand data and releases on a clear withdrawal. This estimates proximity in the image and cannot establish physical contact.
 
 **Wrist correction** reports the fraction of each solved wrist position supplied by a matched hand or the temporary chin reference, independent of finger influence. Association uses the wrist estimate, elbow reach, recent hand location and handedness. Quality is a heuristic using pixel size, coverage and pose visibility. A hand location can correct the forearm when the shoulder and elbow are reliable.
 

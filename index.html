@@ -50,6 +50,7 @@
               title="Follow a hand or the face closely. Drag to orbit. Auto returns to the source framing."
             >
               <option value="auto">Auto view</option>
+              <option value="upper">Upper body</option>
               <option value="face">Face</option>
               <option value="L">Left hand</option>
               <option value="R">Right hand</option>
@@ -85,6 +86,19 @@
             ><button id="file"><i data-lucide="file-video"></i>Video</button>
           </div>
           <div id="presets"></div>
+          <div id="archive">
+            <label
+              title="Load upper-body motion from the CMU Graphics Lab archive. These clips contain arm paths and limited hand data."
+              >Médiathèque
+              <select id="reference">
+                <option value="">Choose motion</option>
+                <option value="chin">Chin rest</option>
+                <option value="cup">Coffee mug</option>
+                <option value="signal">Direct traffic</option>
+              </select>
+            </label>
+            <a id="referenceLink" hidden target="_blank" rel="noopener"></a>
+          </div>
           <button
             id="expressions"
             aria-pressed="false"

@@ -73,7 +73,49 @@ function hold(on) {
   pause(false);
 }
 $("hold").onclick = () => hold(!held);
+let reference,
+  requestNumber = 0;
+$("reference").onchange = async () => {
+  const key = $("reference").value;
+  if (!key) return choose("Rest");
+  const id = ++requestNumber;
+  notice("Loading motion from Médiathèque…");
+  try {
+    const { loadReference } = await import("./archive.js");
+    const result = await loadReference(key);
+    if (id !== requestNumber) return;
+    reference = result;
+    choose("Archive");
+    $("focus").value = "upper";
+    $("focus").onchange?.();
+    $("referenceLink").textContent =
+      "CMU Graphics Lab · " + result.code + " · Source ↗";
+    $("referenceLink").href = result.url;
+    $("referenceLink").hidden = false;
+  } catch {
+    if (id !== requestNumber) return;
+    choose("Rest");
+    notice("Motion unavailable. Choose another study.");
+  }
+};
 function choose(name) {
+  requestNumber++;
+  if ($("notice").textContent.startsWith("Loading motion")) notice();
+  if (mode === "demo")
+    $("stance").textContent =
+      name === "Archive"
+        ? "Upper body · CMU " + reference.code
+        : "Planted stance";
+  if (name !== "Archive") {
+    if (preset === "Archive" && $("focus").value === "upper") {
+      $("focus").value = "auto";
+      $("focus").onchange?.();
+    }
+    $("reference").value = "";
+    $("referenceLink").hidden = true;
+    reference = null;
+  }
+
   $("expressions").setAttribute("aria-pressed", name === "Expressions");
   if (
     preset === "Expressions" &&
@@ -276,10 +318,12 @@ async function source(type, file) {
   hold(false);
   for (const el of $("tabs").children)
     el.classList.toggle("on", el.id === type);
-  $("presets").hidden = type !== "demo";
+  $("archive").hidden = $("presets").hidden = type !== "demo";
+  requestNumber++;
   $("input").hidden = type === "demo";
   $("expressions").hidden = type !== "demo" || $("character").value !== "iris";
-  if (type !== "demo" && preset === "Expressions") choose("Rest");
+  if (type !== "demo" && (preset === "Expressions" || preset === "Archive"))
+    choose("Rest");
   $("sample").hidden = type !== "demo" || !example;
   if (type === "demo") {
     choose(preset);
@@ -292,8 +336,9 @@ async function source(type, file) {
       const s = await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: {
-          width: { ideal: 960 },
-          height: { ideal: 540 },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+          frameRate: { ideal: 30 },
           facingMode: "user",
         },
       });
@@ -361,6 +406,9 @@ async function source(type, file) {
 }
 function processFrame(data) {
   $("featuresStatus").textContent =
+    (mode === "camera"
+      ? Math.round(data.height * data.aspect) + "×" + data.height + " · "
+      : "") +
     "Hands · " +
     data.handSource +
     " (" +
@@ -773,7 +821,10 @@ async function run() {
           refresh = false;
         }
         const command =
-          manual || (mode === "demo" ? study(preset, t) : tracked);
+          manual ||
+          (mode === "demo"
+            ? (reference?.frame(t) ?? study(preset, t))
+            : tracked);
         for (const n in pose) {
           const maxStep =
             (["squat", "turn", "lean", "bend"].includes(n) ? 230 : 620) * dt;

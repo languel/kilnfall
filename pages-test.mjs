@@ -43,6 +43,13 @@ try {
   await page.click("#stop");
   await expect(page.locator("#stance")).toHaveText("Planted stance");
   console.log("Tracking passed");
+  await page.selectOption("#character", "iris");
+  await expect(page.locator("#expressions")).toBeVisible({ timeout: 30000 });
+  await page.click("#expressions");
+  await expect(page.locator("#focus")).toHaveValue("face");
+  await page.selectOption("#character", "soma");
+  await expect(page.locator("#focus")).toHaveValue("auto");
+  console.log("Iris loading, expression preview and return to SOMA passed");
   expect(errors).toEqual([]);
 } finally {
   await browser.close();

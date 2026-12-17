@@ -28,7 +28,7 @@ export async function stage(host, rig) {
       const x = focus === "L" ? 1 : focus === "R" ? -1 : 0;
       orbit.target.set(0, 1, 0);
       cam.position.set(side ? 5 : x * 3, 1, side ? 0 : 5);
-      cam.zoom = x ? 8 : 6;
+      cam.zoom = x ? 8 : focus === "upper" ? 2.35 : 6;
       cam.updateProjectionMatrix();
       orbit.update();
       return;
@@ -340,14 +340,17 @@ export async function stage(host, rig) {
       lines.needsUpdate = true;
     }
     if (focus !== "auto") {
-      const target = iris?.scene.visible
-        ? iris.target(focus)
-        : focus === "face"
-          ? points[9]
-              .clone()
-              .lerp(points[10], 0.5)
-              .add(new V(0, -0.035, 0))
-          : points[focus === "L" ? 25 : 53];
+      const target =
+        focus === "upper"
+          ? points[4].clone().add(new V(0, -0.112, 0))
+          : iris?.scene.visible
+            ? iris.target(focus)
+            : focus === "face"
+              ? points[9]
+                  .clone()
+                  .lerp(points[10], 0.5)
+                  .add(new V(0, -0.035, 0))
+              : points[focus === "L" ? 25 : 53];
       cam.position.add(target.clone().sub(orbit.target));
       orbit.target.copy(target);
     }

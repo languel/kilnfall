@@ -23,3 +23,8 @@ https://github.com/met4citizen/TalkingHead/blob/e3facf9551020fa19fdbc9d6abb92f22
 https://creativecommons.org/publicdomain/zero/1.0/
 Viseme and tongue-out shapes removed. Textures resized and converted to WebP,
 morph deltas rounded and mesh data compressed with meshoptimizer.
+
+Optional Médiathèque studies stream CMU 13_04, 137_26 and 13_26 from
+https://languel.github.io/mediatheque/site/
+Carnegie Mellon University Graphics Lab Motion Capture Database.
+Supported by NSF EIA-0196217. http://mocap.cs.cmu.edu/

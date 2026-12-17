@@ -169,6 +169,10 @@ export function fuseWrists(data, w, history, estimate = true) {
       estimate &&
       chinSupport(memory, data, hand, image[15 + i], joint.visibility);
     status.chin = !!support;
+    if (support) {
+      const hold = memory.support;
+      status.contactWeight = 0.82 * unit((time - hold.start - 65) / 170);
+    }
     const anchor = hand?.wrist || support;
     const quality = support ? Math.max(0.76, status.hand) : status.hand;
     const strength = quality

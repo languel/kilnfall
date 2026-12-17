@@ -95,3 +95,49 @@ assert.ok(solveInput(visibleWrist, false, rest).stats[0].estimate);
 visibleWrist.image[11].visibility = 0;
 assert.equal(solveInput(visibleWrist, false, rest), null);
 console.log("Cropped elbows, reach limits, wrist-only input and mirror passed");
+
+import { Matrix4 } from "three";
+import { guideChin } from "./chin.js";
+const face = {
+  points: [{}, { x: 0.46, y: 0.12 }, { x: 0.54, y: 0.12 }],
+  chin: { x: 0.5, y: 0.205 },
+  matrix: new Matrix4().toArray(),
+  scores: {},
+};
+const support = hand(0.53, "Right");
+support.wrist = { x: 0.53, y: 0.285 };
+support.points = Array(21).fill(face.chin);
+for (const mirror of [true, false]) {
+  const memory = [];
+  let last = rest;
+  function frame(time, hands) {
+    const s = solveInput(
+      { ...hidden, face, hands, time, handTime: time, height: 640 },
+      mirror,
+      last,
+      memory,
+    );
+    last = s.p;
+    return s;
+  }
+  assert.ok(!frame(0, [support]).stats[0].chin);
+  frame(50, [support]);
+  const touching = frame(280, [support]);
+  assert.ok(touching.stats[0].chin);
+  assert.ok(touching.stats[0].contactWeight > 0.6);
+  assert.ok(frame(410, []).stats[0].chin);
+  const key = (mirror ? "R" : "L") + "curl";
+  const before = last[key];
+  const gone = frame(1110, []);
+  assert.ok(!gone.stats[0].chin);
+  assert.equal(gone.p[key], before);
+}
+const chinPose = { ...rest };
+for (const s of ["L", "R"]) guideChin(chinPose, s, 1);
+for (const k of ["lift", "roll", "curl", "sweep"]) {
+  assert.ok(Number.isFinite(chinPose["L" + k]));
+  assert.ok(Math.abs(chinPose["L" + k] - chinPose["R" + k]) < 1e-5);
+}
+console.log(
+  "Chin approach, mirrored contact, brief occlusion and arm hold passed",
+);
