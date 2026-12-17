@@ -246,6 +246,7 @@ export async function stage(host, rig) {
     return { trail, dot, path: [] };
   });
   const root = new V();
+  const paneCamera = cam.clone();
   let revision = -1,
     clock = 0;
   function draw(pose, elapsed, motion) {
@@ -253,7 +254,23 @@ export async function stage(host, rig) {
       portrait = motion.portrait;
       home();
     }
-    expressions(mesh, pose, settings.expression / 100);
+    const lab = motion.lab;
+    const split = lab && lab.mode !== "single" && lab.mode !== "studio";
+    const compareSoma = lab?.mode === "soma";
+    const somaPose = compareSoma
+      ? { ...pose, jaw: lab.raw.face_jawOpen, pucker: lab.raw.face_mouthPucker }
+      : pose;
+    if (compareSoma)
+      for (const s of sides) {
+        const name = s === "L" ? "Left" : "Right";
+        somaPose["blink" + s] = lab.raw["face_eyeBlink" + name];
+        somaPose["smile" + s] = lab.raw["face_mouthSmile" + name];
+        somaPose["brow" + s] =
+          lab.raw["face_browOuterUp" + name] +
+          lab.raw.face_browInnerUp -
+          lab.raw["face_browDown" + name];
+      }
+    expressions(mesh, somaPose, settings.expression / 100);
     const target = new V(motion.x, 0, motion.z);
     if (revision !== motion.revision) {
       feet.reset();
@@ -324,7 +341,7 @@ export async function stage(host, rig) {
             b,
             parent,
             bind[i],
-            Math.min(0.43, (pose.jaw * 0.52 * settings.expression) / 100),
+            Math.min(0.43, (somaPose.jaw * 0.52 * settings.expression) / 100),
           );
         hands(i, b, parent, pose, settings);
       }
@@ -355,7 +372,40 @@ export async function stage(host, rig) {
       orbit.target.copy(target);
     }
     orbit.update();
-    renderer.render(scene, cam);
+    if (!iris?.scene.visible || !lab) {
+      renderer.render(scene, cam);
+      return;
+    }
+    if (!split) {
+      iris.applyFace(lab.solved, settings, lab.coupling);
+      renderer.render(scene, cam);
+      return;
+    }
+    const w = host.clientWidth,
+      h = host.clientHeight,
+      half = Math.floor(w / 2);
+    paneCamera.copy(cam);
+    paneCamera.left *= 0.5;
+    paneCamera.right *= 0.5;
+    paneCamera.zoom *= Math.min(1, (half / h) * 1.55);
+    paneCamera.updateProjectionMatrix();
+    renderer.setScissorTest(true);
+    for (const right of [false, true]) {
+      mesh.visible = !right && compareSoma;
+      iris.scene.visible = !mesh.visible;
+      iris.applyFace(
+        right ? lab.solved : lab.raw,
+        settings,
+        right ? lab.coupling : 0,
+      );
+      const x = right ? half : 0,
+        width = right ? w - half : half;
+      renderer.setViewport(x, 0, width, h);
+      renderer.setScissor(x, 0, width, h);
+      renderer.render(scene, paneCamera);
+    }
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, w, h);
   }
   function drag(onMove, onEnd) {
     let hit = null;

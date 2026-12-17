@@ -1,3 +1,5 @@
+import { labSession } from "./face-lab.js";
+import { measureFace } from "./face-solve.js";
 import { calibratedFace } from "./channels.js";
 import { Take, limit, framing } from "./take.js";
 import { response } from "./fusion.js";
@@ -180,6 +182,7 @@ function resetTravel() {
   epoch++;
   lastFrame = -1;
   lastOverlay = null;
+  lab.reset();
 }
 $("travel").onchange = () => {
   $("travelInfo").hidden = !$("travel").checked;
@@ -207,6 +210,7 @@ let worker,
   lastGood = 0,
   session = 0;
 const take = new Take();
+const lab = labSession(take);
 let slow = false,
   loopTake;
 function updateTake() {
@@ -217,7 +221,10 @@ function updateTake() {
   $("record").disabled =
     !ready || (take.recording ? !take.ready : held || paused);
   $("speed").hidden = !take.playing;
-  $("timeline").hidden = $("clearTake").hidden = !active;
+  $("clearTake").hidden = !active;
+  $("timeline").hidden = !take.recording;
+  $("scrub").hidden = !take.playing;
+  lab.refresh();
   $("monitor").classList.toggle("replay", take.playing);
   $("handsMode").disabled = $("faceMode").disabled = active;
   updateTime();
@@ -227,6 +234,11 @@ function updateTime() {
   const position = playing ? Math.min(duration, t) : duration;
   $("timeline").max = playing ? duration : limit;
   $("timeline").value = position;
+  if (playing) {
+    $("scrub").max = duration;
+    $("scrub").value = position;
+    $("scrub").style.setProperty("--at", (position / duration) * 100 + "%");
+  }
   $("takeTime").textContent = playing
     ? position.toFixed(1) + " / " + duration.toFixed(1) + " s"
     : recording
@@ -250,15 +262,8 @@ function pause(on) {
   if (!take.playing && mode === "file" && video.src)
     on || held ? video.pause() : video.play().catch(() => {});
 }
-let neutralScores = null;
-$("neutral").onclick = () => {
-  neutralScores = neutralScores ? null : lastOverlay?.face?.scores;
-  $("neutral").textContent = neutralScores
-    ? "Reset neutral face"
-    : "Set neutral face";
-};
 function stop() {
-  neutralScores = null;
+  lab.reset(true);
   $("neutral").hidden = true;
   $("neutral").textContent = "Set neutral face";
   session++;
@@ -322,11 +327,16 @@ async function source(type, file) {
   requestNumber++;
   $("input").hidden = type === "demo";
   $("expressions").hidden = type !== "demo" || $("character").value !== "iris";
-  if (type !== "demo" && (preset === "Expressions" || preset === "Archive"))
+  if (
+    !lab.active &&
+    type !== "demo" &&
+    (preset === "Expressions" || preset === "Archive")
+  )
     choose("Rest");
   $("sample").hidden = type !== "demo" || !example;
   if (type === "demo") {
-    choose(preset);
+    choose(lab.active ? "Expressions" : preset);
+    $("faceQuality").textContent = "Expression study";
     return;
   }
   const id = session;
@@ -392,6 +402,7 @@ async function source(type, file) {
         video.play().catch(() => {});
       }
 
+      if (data.face) data.measurement = measureFace(data);
       if (take.recording) {
         if (take.append(data)) return loopTake();
         $("record").disabled = !take.ready;
@@ -404,7 +415,9 @@ async function source(type, file) {
     if (id === session) issue(e.message);
   }
 }
-function processFrame(data) {
+function processFrame(data, display = true) {
+  lab.frame(data);
+  const neutralScores = lab.neutral;
   $("featuresStatus").textContent =
     (mode === "camera"
       ? Math.round(data.height * data.aspect) + "×" + data.height + " · "
@@ -459,7 +472,7 @@ function processFrame(data) {
         Math.round(performance.now() - data.time) +
         " ms"
       : "Show face or body";
-  drawOverlay(lastOverlay);
+  if (display) drawOverlay(lastOverlay);
 }
 function drawOverlay(data) {
   const { height } = data,
@@ -469,7 +482,7 @@ function drawOverlay(data) {
   const c = canvas.getContext("2d");
   let zoom = 1;
   if (take.playing) {
-    const box = take.bounds;
+    const box = lab.active && take.faceBounds ? take.faceBounds : take.bounds;
     zoom =
       0.83 *
       Math.min(
@@ -480,6 +493,28 @@ function drawOverlay(data) {
     c.scale(zoom, zoom);
     c.translate(-box.x * width, -box.y * height);
   } else if (sample) c.drawImage(video, ...crop(), 0, 0, width, height);
+  if (lab.active && data.face?.mesh) {
+    const m = data.face.mesh;
+    c.fillStyle = "#a9f7dfca";
+    const r = Math.max(1.1 / zoom, height * 0.0013);
+    for (let i = 0; i < m.length; i += 3)
+      c.fillRect(m[i] * width - r, m[i + 1] * height - r, r * 2, r * 2);
+    c.strokeStyle = "#ffe694";
+    c.lineWidth = 1.5 / zoom;
+    for (const path of [
+      [33, 160, 159, 158, 133, 153, 145, 144, 33],
+      [362, 385, 386, 387, 263, 373, 374, 380, 362],
+      [61, 37, 0, 267, 291, 314, 17, 84, 61],
+      [78, 13, 308, 14, 78],
+      [70, 105, 107],
+      [336, 334, 300],
+    ]) {
+      c.beginPath();
+      for (const i of path) c.lineTo(m[3 * i] * width, m[3 * i + 1] * height);
+      c.stroke();
+    }
+    return;
+  }
   for (const h of data.hands || []) {
     c.strokeStyle = "#53caff";
     c.lineWidth = take.playing ? 1.8 / zoom : height * 0.002;
@@ -703,6 +738,65 @@ async function run() {
       (view.overlay.visible = !view.overlay.visible),
     );
   };
+  let prior;
+  async function workspace(active) {
+    if (active === lab.active) return;
+    $("studioTab").disabled = $("faceTab").disabled = true;
+    const group = (name) =>
+      Array.from($("controlTabs").children)
+        .find((b) => b.textContent === name)
+        ?.click();
+    if (active) {
+      prior = {
+        character: $("character").value,
+        focus: $("focus").value,
+        group: $("feedback").dataset.group,
+        preset,
+      };
+      $("character").value = "iris";
+      await $("character").onchange();
+      if ($("character").value !== "iris") {
+        $("studioTab").disabled = $("faceTab").disabled = false;
+        return;
+      }
+    }
+    lab.active = active;
+    document.body.classList.toggle("lab-active", active);
+    $("panes").hidden = $("labPanel").hidden = !active;
+    for (const id of ["faceTab", "studioTab"]) {
+      const on = active === (id === "faceTab");
+      $(id).classList.toggle("on", on);
+      $(id).setAttribute("aria-pressed", on);
+      $(id).disabled = false;
+    }
+    if (active) {
+      if (mode === "demo") choose("Expressions");
+      group("Face");
+      $("focus").value = "face";
+      if (view.overlay.visible) $("bones").click();
+    } else {
+      if (mode === "demo")
+        choose(prior.preset === "Archive" ? "Rest" : prior.preset);
+      $("character").value = prior.character;
+      await $("character").onchange();
+      $("focus").value = prior.focus;
+      group(prior.group);
+    }
+    $("focus").onchange();
+    if (mode === "demo") $("faceQuality").textContent = "Expression study";
+    if (lastOverlay) drawOverlay(lastOverlay);
+    const url = new URL(location.href);
+    if (active) url.searchParams.set("lab", "face");
+    else url.searchParams.delete("lab");
+    window.history.replaceState(null, "", url);
+  }
+  $("studioTab").onclick = () => workspace(false);
+  $("faceTab").onclick = () => workspace(true);
+  $("compare").onchange = () => {
+    $("panes").classList.toggle("single", $("compare").value === "single");
+    $("paneLeft").querySelector("span").textContent =
+      $("compare").value === "soma" ? "SOMA" : "Iris · Direct";
+  };
   $("play").onclick = () => pause(!paused);
   function rewind() {
     resetTravel();
@@ -722,12 +816,42 @@ async function run() {
     take.recording = false;
     take.playing = true;
     take.bounds = framing(take.frames);
+    const faces = take.frames.filter((f) => f.data.face);
+    take.faceBounds = faces.length
+      ? framing(
+          faces.map(({ data }) => {
+            const mesh = data.face.mesh;
+            const points = [10, 152, 234, 454, 33, 263].map((i) => ({
+              x: mesh[i * 3],
+              y: mesh[i * 3 + 1],
+            }));
+            return { data: { hands: [], face: { points } } };
+          }),
+        )
+      : null;
     video.pause();
     if (stream)
       for (const track of stream.getVideoTracks()) track.enabled = false;
     hold(false);
     rewind();
     updateTake();
+  };
+  $("scrub").oninput = () => {
+    if (!take.playing) return;
+    const seconds = +$("scrub").value;
+    pause(true);
+    rewind();
+    let frame;
+    while ((frame = take.read(seconds))) {
+      if (frame.epoch !== lastOverlay?.epoch) resetTravel();
+      processFrame(frame, false);
+    }
+    t = seconds;
+    pose = { ...tracked };
+    rig.reset(pose, settings);
+    drawOverlay(lastOverlay);
+    updateTime();
+    $("clock").textContent = "00:" + (t % 60).toFixed(1).padStart(4, "0");
   };
   $("record").onclick = () => {
     if (take.recording) return loopTake();
@@ -885,6 +1009,8 @@ async function run() {
     motion.revision = revision;
     motion.held = held || paused;
     motion.trails = !close && mode !== "demo" && $("trails").checked;
+    if ($("character").value === "iris")
+      motion.lab = lab.draw(pose, mode === "demo", mirror, now);
     view.draw(pose, paused ? 0 : elapsed, motion);
     const readout = travel.calibrated
       ? "X " + motion.x.toFixed(2) + " · Z " + motion.z.toFixed(2) + " m"
@@ -931,6 +1057,8 @@ async function run() {
     requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);
+  if (new URLSearchParams(location.search).get("lab") === "face")
+    await workspace(true);
 }
 run().catch((e) => {
   console.error(e);

@@ -1,3 +1,4 @@
+import { addCorrectives } from "./iris-correctives.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { Matrix4, Quaternion as Q, Vector3 as V } from "three";
@@ -22,6 +23,7 @@ export async function loadIris(bind) {
     positions = {},
     expressions = [],
     supported = new Set();
+  let corrections;
   scene.traverse((obj) => {
     if (obj.isBone) {
       nodes[obj.name] = obj;
@@ -32,6 +34,7 @@ export async function loadIris(bind) {
     obj.material.fog = false;
     if (obj.material.name === "Human.body") {
       obj.material.roughness = 0.68;
+      corrections = addCorrectives(obj);
     }
     for (const [name, index] of Object.entries(
       obj.morphTargetDictionary || {},
@@ -42,7 +45,7 @@ export async function loadIris(bind) {
       }
     }
   });
-  if (supported.size !== channels.length)
+  if (!corrections || supported.size !== channels.length)
     throw Error("Iris facial channels mismatch");
   // Map rest-space directions once. Each frame the SOMA world displacement
   // is applied before converting back to the avatar's local joint rotation.
@@ -124,6 +127,10 @@ export async function loadIris(bind) {
       nodes.RightFoot.getWorldPosition(ankle).y,
     );
     scene.position.y += Math.min(points[69].y, points[74].y) - low;
+    applyFace(pose, settings);
+  }
+  function applyFace(pose, settings, coupling = 0) {
+    corrections?.((name) => morphWeight(pose, name, settings), coupling);
     for (const { obj, index, name } of expressions) {
       obj.morphTargetInfluences[index] = morphWeight(pose, name, settings);
     }
@@ -135,5 +142,5 @@ export async function loadIris(bind) {
       (focus === "L" ? "Left" : "Right") + "HandMiddle1"
     ].getWorldPosition(new V());
   }
-  return { scene, draw, target };
+  return { scene, draw, target, applyFace };
 }

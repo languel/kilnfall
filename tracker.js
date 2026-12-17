@@ -211,7 +211,15 @@ self.onmessage = async ({ data }) => {
         const result = faceDetector.detectForVideo(data.image, data.time);
         const matrix = result.facialTransformationMatrixes?.[0]?.data;
         if (matrix && result.faceBlendshapes?.length) {
+          const landmarks = result.faceLandmarks[0];
+          const mesh = new Float32Array(landmarks.length * 3);
+          landmarks.forEach(({ x, y, z }, i) => {
+            mesh[i * 3] = x;
+            mesh[i * 3 + 1] = y;
+            mesh[i * 3 + 2] = z;
+          });
           face = {
+            mesh,
             matrix,
             chin: result.faceLandmarks[0][152],
             scores: Object.fromEntries(

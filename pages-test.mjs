@@ -50,6 +50,14 @@ try {
   await page.selectOption("#character", "soma");
   await expect(page.locator("#focus")).toHaveValue("auto");
   console.log("Iris loading, expression preview and return to SOMA passed");
+  await page.click("#faceTab");
+  await expect(page.locator("#panes")).toBeVisible();
+  await page.selectOption("#compare", "soma");
+  await expect(page.locator("#paneLeft")).toContainText("SOMA");
+  await page.click("#studioTab");
+  await expect(page.locator("#character")).toHaveValue("soma");
+  await expect(page.locator("#labPanel")).toBeHidden();
+  console.log("Face lab comparison and workspace restore passed");
   expect(errors).toEqual([]);
 } finally {
   await browser.close();

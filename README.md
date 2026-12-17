@@ -1,6 +1,6 @@
 # Kilnfall Puppet Studio
 
-[Launch Puppet Studio](https://languel.github.io/kilnfall/) · [CI and deployments](https://github.com/languel/kilnfall/actions)
+[Launch Puppet Studio](https://languel.github.io/kilnfall/) · [Open Face lab](https://languel.github.io/kilnfall/?lab=face) · [CI and deployments](https://github.com/languel/kilnfall/actions)
 
 Drive SOMA or Iris with a webcam, local video or scripted studies. Use a current browser with WebGL 2. Start with **Track sample footage**, then try **Camera** and allow video access.
 
@@ -46,6 +46,27 @@ Choose **Iris** from the character menu at the upper left. It loads a textured, 
 Iris maps all 51 non-neutral MediaPipe expression channels across skin, eyeballs, brows, lashes, teeth and tongue. **Controller → Face** has separate controls for eyes and brows, gaze, and mouth and cheeks. The overall expression gain is under Motion. Look at the lens, relax your face and click **Set neutral face** to subtract a resting bias from incoming scores. The reference resets on a source change. Gaze is an estimate. This is a lightweight blendshape rig with no MetaHuman runtime or dependencies.
 
 The [CC0 MPFB source](https://github.com/met4citizen/TalkingHead/tree/e3facf9551020fa19fdbc9d6abb92f223498abb6) was converted to WebP textures and meshopt compression. See NOTICE.txt for credits. Run `node iris-check.mjs` against the local server to check model loading, the expression preview and character switching. Supply `TEST_VIDEO` with a cropped face clip to exercise live tracking and neutral calibration.
+
+## Face lab
+
+Open [Face lab](https://languel.github.io/kilnfall/?lab=face) to compare two responses to the same performance. The scripted preview exercises expression coupling. Use Camera or Video to see actual landmark influence.
+
+1. Frame your face close enough to see both eyes. Relax for half a second and click **Set neutral face**. This takes the median of clear frames in the last 340 ms, up to 12 samples. It calibrates resting proportions and channel offsets. The avatar keeps its own facial identity.
+2. Click **Record motion**, try a slow asymmetric smile, a wink, then say “mm”, “ee”, “oh”. Click **Loop take** and drag the timeline to pause on a frame. The preview shows recorded landmarks without storing camera images.
+3. **Iris direct** uses the calibrated, filtered expression scores. **Iris solved** adds geometry and coordinated motion. Both views share the camera, mirror setting and timing. Choose **SOMA** for the simpler rig or **Solved only** for a single close-up.
+4. **Landmark influence** uses distances measured in a head-relative frame for eyelids, gaze, brows, lip separation, mouth corners and jaw. Small faces, profile views and cropped landmarks reduce the weight. **Expression coupling** coordinates eyes, cheeks and mouth and drives six additional Iris shapes for cheek lift, compressed brows, rounded lips and chin tension. Try both sliders at zero for a baseline. **Apply to studio** enables the enhanced response on Iris when you leave the lab.
+
+The curve monitor shows selected channels before controller gains. The solver holds brief tracking losses and then eases toward rest. Single-camera depth and gaze are estimates. Extreme expressions can still cause lip or eyelid intersections.
+
+### Unreal interchange
+
+During a loop, **Unreal CSV** downloads the solved, mirrored-as-displayed expression curves with controller gains. Enable Epic’s [Live Link Face Importer](https://dev.epicgames.com/documentation/en-us/unreal-engine/API/PluginIndex/LiveLinkFaceImporter) in Unreal, restart the editor if prompted, then import the CSV in the Content Browser. The result is a Level Sequence with a Live Link track. A target character still needs a compatible subject and curve mapping.
+
+The export samples at 60 fps by linear interpolation. It includes 51 expression channels and estimated head rotation in radians. The required tongue-out and six eye rotation fields stay at zero. Gaze uses the eye-look curves. Iris-specific mesh deformations stay in the browser. This is file interchange only. Live streaming and final playback on a MetaHuman are unverified.
+
+**Capture JSON** preserves take timestamps, unmirrored source scores, matrices, the 478-point mesh when visible, calibration, gains and solved curves. Treat these downloads as sensitive face data. Save before clearing the take or switching sources.
+
+With the dev server running, use `TEST_VIDEO=/path/to/face.mp4 CSV_FILE=/tmp/Kilnfall.csv node lab-check.mjs` to check the comparison, tracking, scrubber and downloads in Chrome.
 
 ## Calls and cropped cameras
 

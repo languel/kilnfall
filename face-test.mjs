@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import { Matrix4 } from "three";
+import {
+  measureFace,
+  orientScores,
+  neutralReference,
+  refine,
+  faceFilter,
+} from "./face-solve.js";
+import { fields, liveLinkCSV, headAngles } from "./live-link.js";
+import { channels } from "./channels.js";
+import { renderCurves } from "./face-lab.js";
+
+const mesh = new Float32Array(478 * 3).fill(0.5);
+for (const [i, x, y] of [
+  [33, 0.3, 0.4],
+  [263, 0.7, 0.4],
+  [362, 0.6, 0.4],
+  [133, 0.4, 0.4],
+  [10, 0.5, 0.15],
+  [152, 0.5, 0.85],
+  [159, 0.35, 0.38],
+  [145, 0.35, 0.42],
+  [386, 0.65, 0.38],
+  [374, 0.65, 0.42],
+  [468, 0.35, 0.4],
+  [473, 0.65, 0.4],
+  [105, 0.35, 0.3],
+  [334, 0.65, 0.3],
+  [61, 0.39, 0.65],
+  [291, 0.61, 0.65],
+  [13, 0.5, 0.65],
+  [14, 0.5, 0.65],
+  [1, 0.5, 0.56],
+])
+  mesh.set([x, y, 0.5], 3 * i);
+const sample = {
+  face: {
+    mesh,
+    scores: { jawOpen: 0.02 },
+    matrix: new Matrix4().makeRotationY(0.23).toArray(),
+  },
+  time: 0,
+  height: 720,
+  aspect: 1,
+};
+sample.measurement = measureFace(sample);
+const neutral = neutralReference([sample]);
+assert.ok(neutral);
+assert.equal(
+  neutralReference([{ ...sample, measurement: { quality: 0 } }]),
+  null,
+);
+const move = structuredClone(sample);
+move.face.mesh[14 * 3 + 1] += 0.08;
+move.face.mesh[152 * 3 + 1] += 0.06;
+move.face.mesh[386 * 3 + 1] = move.face.mesh[374 * 3 + 1];
+move.face.mesh[291 * 3 + 1] -= 0.04;
+move.face.mesh[473 * 3] += 0.015;
+const m = (move.measurement = measureFace(move));
+const s = refine({}, m, neutral);
+assert.ok(s.eyeBlinkLeft > 0.65 && s.eyeBlinkRight < 0.01 && s.jawOpen > 0.2);
+assert.ok(s.mouthSmileLeft > s.mouthSmileRight && s.cheekSquintLeft > 0);
+assert.equal(orientScores(s, true).eyeBlinkRight, s.eyeBlinkLeft);
+assert.ok(
+  Math.abs(
+    refine({ jawOpen: 0.1, mouthClose: 0.8 }, null, null).mouthClose - 0.1,
+  ) < 1e-6,
+);
+assert.equal(refine({}, m, neutral, 0, 0).jawOpen, 0);
+const step = faceFilter(),
+  options = { geometry: 1, coupling: 1 };
+const a = step(move, neutral, options);
+assert.equal(
+  step({ time: 120 }, neutral, options).solved.jawOpen,
+  a.solved.jawOpen,
+);
+assert.ok(
+  step({ time: 400 }, neutral, options).solved.jawOpen < a.solved.jawOpen,
+);
+assert.ok(Math.abs(headAngles(sample.face.matrix, true)[0] + 0.23) < 1e-6);
+const frames = renderCurves(
+  [
+    { at: 0, data: sample },
+    { at: 1, data: move },
+    { at: 2, data: sample },
+  ],
+  neutral,
+  options,
+  true,
+);
+assert.equal(fields.length, 61);
+for (const key of channels)
+  assert.ok(fields.includes(key[0].toUpperCase() + key.slice(1)));
+const csv = liveLinkCSV(frames)
+  .trim()
+  .split("\r\n")
+  .map((l) => l.split(","));
+assert.equal(csv.length, 122);
+assert.equal(csv[61][0], "00:00:01:00.000");
+assert.ok(csv[61][csv[0].indexOf("EyeBlinkRight")] > 0.6);
+assert.ok(
+  csv
+    .slice(1)
+    .every(
+      (row) =>
+        row.length === 63 &&
+        row.slice(1).every((x) => Number.isFinite(Number(x))),
+    ),
+);
+console.log(
+  "Personalized face geometry, coupling, mirroring, dropout and 61-column Live Link payload passed",
+);

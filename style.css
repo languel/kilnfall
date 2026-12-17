@@ -623,3 +623,212 @@ label:has(#mirror) {
   color: var(--muted);
   font-size: 12px;
 }
+
+/* Face lab shares the studio source, controller and take. */
+#workspace {
+  margin-left: 10px;
+  flex: none;
+}
+#workspace button {
+  height: 30px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+#workspace button:disabled {
+  opacity: 0.55;
+}
+.lab-active .top > div:first-child,
+.lab-active #hint,
+.lab-active #presets,
+.lab-active #archive,
+.lab-active #sample,
+.lab-active #fingerStatus,
+.lab-active #weights,
+.lab-active label:has(#elbows),
+.lab-active label:has(#travel),
+.lab-active label:has(#trails),
+.lab-active #travelInfo,
+.lab-active #bones {
+  display: none !important;
+}
+.lab-active #scene {
+  background: radial-gradient(ellipse at 50% 48%, #fffefa, #eaeae4);
+}
+#panes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#panes > div {
+  padding: 30px 24px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+#panes span,
+#panes i {
+  background: #fffef9e8;
+  font-size: 13px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-weight: 500;
+}
+#panes i {
+  color: white;
+  font-style: normal;
+  background: #686f70;
+}
+#paneRight {
+  border-left: 1px solid #14181122;
+}
+#panes #paneRight i {
+  background: var(--hot);
+}
+#panes.single {
+  grid-template-columns: 1fr;
+}
+#panes.single #paneLeft {
+  display: none;
+}
+#panes.single #paneRight {
+  border: 0;
+}
+.labSelect select {
+  font: inherit;
+  color: inherit;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  background: #f4f4ef;
+  border-radius: 6px;
+}
+.labNote {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 7px;
+  line-height: 1.4;
+}
+#labPanel [title] {
+  cursor: help;
+}
+#labPanel button[title],
+#labPanel input,
+#labPanel select {
+  cursor: pointer;
+}
+#labPanel details {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+#labPanel summary {
+  font-size: 14px;
+  cursor: pointer;
+  font-weight: 600;
+}
+#meterLegend {
+  display: flex;
+  gap: 14px;
+  justify-content: flex-end;
+  margin: 10px 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+#meterLegend span:before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  display: inline-block;
+  border-radius: 50%;
+  background: #929a99;
+  margin-right: 4px;
+}
+#meterLegend span:last-child:before {
+  background: var(--hot);
+}
+#meterList > div {
+  display: grid;
+  grid-template-columns: 70px 1fr 37px;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 12px;
+}
+#meterList i,
+#meterList b {
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+  background: #929a99;
+}
+#meterList b {
+  margin-top: 2px;
+  background: var(--hot);
+}
+#meterList output {
+  text-align: right;
+}
+.exports {
+  margin-top: 16px;
+  display: flex;
+  gap: 6px;
+}
+.exports button {
+  border: 1px solid var(--line);
+  font-size: 13px;
+  padding: 8px 3px;
+  flex: 1;
+}
+#labPanel button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+#scrub {
+  margin-top: 6px;
+}
+@media (max-width: 900px) {
+  #panes > div {
+    padding: 16px 8px;
+    gap: 4px;
+  }
+  #panes span,
+  #panes i {
+    font-size: 11px;
+    padding: 5px;
+  }
+  .lab-active .tools {
+    position: absolute;
+    right: 0;
+    top: 40px;
+  }
+}
+@media (max-width: 620px) {
+  #workspace {
+    margin-left: 0;
+  }
+  #workspace button {
+    padding: 0 7px;
+    font-size: 12px;
+  }
+  header {
+    gap: 5px;
+  }
+  header > a,
+  header .status i {
+    display: none;
+  }
+  header .status {
+    margin-left: auto !important;
+  }
+}
+#workspace button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.lab-active .tools {
+  margin-left: auto;
+}
+.lab-active #monitor.replay video {
+  height: 225px;
+}

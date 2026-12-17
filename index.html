@@ -16,7 +16,13 @@
         aria-hidden="true"
       >
         <path d="M1 3h9v30H1zm12 13L23 3h11L22 18l12 15H23L13 20z" /></svg
-      ><strong>Kilnfall</strong><span>/</span>Puppet studio
+      ><strong>Kilnfall</strong>
+      <nav class="tabs" id="workspace" aria-label="Workspace">
+        <button id="studioTab" aria-pressed="true" class="on">
+          Puppet studio
+        </button>
+        <button id="faceTab" aria-pressed="false">Face lab</button>
+      </nav>
       <a
         href="./NOTICE.txt"
         style="margin-left: auto; font-size: 12px; color: inherit"
@@ -65,6 +71,10 @@
               <i data-lucide="scan"></i>
             </button>
           </div>
+        </div>
+        <div id="panes" hidden>
+          <div id="paneLeft"><i>A</i><span>Iris · Direct</span></div>
+          <div id="paneRight"><i>B</i><span>Iris · Solved</span></div>
         </div>
         <div id="notice" hidden></div>
         <div class="foot">
@@ -147,6 +157,17 @@
                   Clear
                 </button>
               </div>
+              <input
+                type="range"
+                id="scrub"
+                min="0"
+                max="1"
+                step="0.001"
+                value="0"
+                aria-label="Scrub recorded motion"
+                title="Scrub and pause on a recorded frame"
+                hidden
+              />
               <progress
                 id="timeline"
                 hidden
@@ -178,7 +199,7 @@
             <button
               hidden
               id="neutral"
-              title="Face the camera at rest. Use the current frame as the expression baseline until reset or a source change."
+              title="Face the camera and relax for half a second. Uses the median of recent clear frames. Resets when you change sources."
             >
               Set neutral face
             </button>
@@ -224,6 +245,62 @@
             </div>
           </div>
           <input type="file" id="pick" accept="video/*" hidden />
+        </article>
+        <article id="labPanel" hidden>
+          <h2>Face response</h2>
+          <label
+            class="labSelect"
+            title="Compare the direct Iris curves or SOMA’s simpler rig with the enhanced Iris solve. Both panes share timing and camera position."
+            >Compare
+            <select id="compare">
+              <option value="direct">Iris direct</option>
+              <option value="soma">SOMA</option>
+              <option value="single">Solved only</option>
+            </select>
+          </label>
+          <div
+            id="faceQuality"
+            class="labNote"
+            title="Eye span measures the distance between the outer eye corners in input pixels."
+          >
+            Expression study
+          </div>
+          <div id="calibration" class="labNote"></div>
+          <label
+            for="landmarkMix"
+            title="Blend measured eyelid, brow, gaze and mouth movement with the face model’s expression scores. Calibrate at rest for personalized ranges."
+            >Landmark influence<output id="landmarkMixValue">85%</output></label
+          >
+          <input type="range" id="landmarkMix" min="0" max="100" value="85" />
+          <label
+            for="coupling"
+            title="Coordinate smile with cheek lift, eyelids with brows and lip closure with jaw opening."
+            >Expression coupling<output id="couplingValue">85%</output></label
+          >
+          <input type="range" id="coupling" min="0" max="100" value="85" />
+          <label title="Use the enhanced Iris curves in Puppet studio as well."
+            >Apply to studio<input type="checkbox" id="studioSolve" checked
+          /></label>
+          <details open>
+            <summary>Curve monitor</summary>
+            <div id="meterLegend"><span>Direct</span><span>Solved</span></div>
+            <div id="meterList"></div>
+          </details>
+          <div class="exports">
+            <button
+              id="csv"
+              title="Export solved curves for Unreal’s Live Link Face Importer."
+            >
+              Unreal CSV
+            </button>
+            <button
+              id="jsonTake"
+              title="Includes full face landmarks, source and solved curves, pose matrices and timing."
+            >
+              Capture JSON
+            </button>
+          </div>
+          <div id="exportNote" class="labNote"></div>
         </article>
         <article>
           <h2>
