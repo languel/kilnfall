@@ -102,7 +102,7 @@ const groups = {
       100,
       100,
       "%",
-      "Blends estimated finger curl into the resting hand. Weak detections fade toward a relaxed pose.",
+      "Blends the captured hand into its resting pose. Missing detections keep the last reliable gesture.",
     ],
     [
       "relax",
@@ -268,7 +268,7 @@ export function initControls() {
   tabs.firstChild.click();
   help(
     $("handsMode").parentElement,
-    "Auto searches the whole frame for weak or crossed wrists and crops around small, visible hands. Off keeps only the body model.",
+    "Auto searches the whole frame for weak or crossed wrists and crops around small, visible hands. Body only uses rough pose cues instead of detailed fingers.",
   );
   help(
     $("faceMode").parentElement,

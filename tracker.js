@@ -26,7 +26,14 @@ function describe(hands, j, points, img) {
 }
 function handMode(mode, pose, img) {
   if (mode === "off" || mode === "full" || mode === "crop") return mode;
-  if (!pose) return "full";
+  if (
+    !pose ||
+    pose[23].visibility < 0.46 ||
+    pose[24].visibility < 0.46 ||
+    pose[23].y > 1 ||
+    pose[24].y > 1
+  )
+    return "full";
   const [a, b] = pose.slice(15, 17);
   const d = (p, q) =>
     Math.hypot((p.x - q.x) * img.width, (p.y - q.y) * img.height);
@@ -42,45 +49,87 @@ function handMode(mode, pose, img) {
     ? "full"
     : "crop";
 }
-// Compose two equal-size wrist crops so the hand detector sees more
-// detail without running it twice. Convert wrist positions back to source UV.
-const tile = 240;
-const crops = new OffscreenCanvas(tile * 2, tile);
+// Moving crops have no continuous screen coordinates. Run an independent
+// single-image detector so the full-frame tracker keeps its own history.
+const tile = 256;
+const crops = new OffscreenCanvas(tile, tile);
 const ctx = crops.getContext("2d", { alpha: false });
-function trackHands(img, pose, time) {
+let cropDetector;
+async function cropHands(img, pose, existing) {
   const { width: w, height: h } = img;
-  ctx.fillStyle = "black";
-  ctx.fillRect(0, 0, crops.width, tile);
   const distance = (a, b) => Math.hypot((a.x - b.x) * w, (a.y - b.y) * h);
-  const torso = distance(pose[11], pose[23]) + distance(pose[12], pose[24]);
-  const regions = [0, 1].map((i) => {
+  const span = distance(pose[11], pose[12]);
+  const results = [...existing];
+  for (const i of [0, 1]) {
     const wrist = pose[15 + i],
       index = pose[19 + i];
-    if (wrist.visibility < 0.44) return;
-    const size = Math.max(
-      56,
-      torso * 0.44,
-      distance(wrist, pose[13 + i]) * 1.45,
+    if (
+      wrist.visibility < 0.44 ||
+      wrist.x < 0 ||
+      wrist.x > 1 ||
+      wrist.y < 0 ||
+      wrist.y > 1
+    )
+      continue;
+    if (
+      results.some((r) => distance(wrist, r.wrist) < Math.max(10, span * 0.22))
+    )
+      continue;
+    const finger = index.visibility > 0.46 ? distance(wrist, index) : 0;
+    const size = Math.min(
+      Math.max(w, h),
+      Math.max(
+        56,
+        span * 0.73,
+        Math.min(finger * 3.2, span * 1.25),
+        distance(wrist, pose[13 + i]) * 1.2,
+      ),
     );
-    const k = index.visibility > 0.45 ? 0.44 : 0;
+    const k = finger > 0 ? 0.54 : 0;
     const x = (wrist.x + k * (index.x - wrist.x)) * w - size / 2;
     const y = (wrist.y + k * (index.y - wrist.y)) * h - size / 2;
-    ctx.drawImage(img, x, y, size, size, tile * i, 0, tile, tile);
-    return { x, y, size };
-  });
-  if (!regions.some(Boolean)) return [];
-  const hands = handDetector.detectForVideo(crops, time);
-  return hands.worldLandmarks.flatMap((world, j) => {
-    const u = hands.landmarks[j][0],
-      side = u.x < 0.5 ? 0 : 1;
-    const box = regions[side];
-    if (!box) return [];
-    const points = hands.landmarks[j].map((p) => ({
-      x: (box.x + box.size * (p.x * 2 - side)) / w,
-      y: (box.y + box.size * p.y) / h,
+    if (cropDetector === undefined) {
+      const api = self.exports;
+      try {
+        cropDetector = await api.HandLandmarker.createFromOptions(
+          await api.FilesetResolver.forVisionTasks(
+            new URL("./wasm", self.location.href).href,
+          ),
+          {
+            baseOptions: {
+              modelAssetPath: new URL("./hand.task", self.location.href).href,
+            },
+            runningMode: "IMAGE",
+            numHands: 1,
+            minHandDetectionConfidence: 0.4,
+            minHandPresenceConfidence: 0.48,
+          },
+        );
+      } catch (err) {
+        cropDetector = null;
+        console.warn("Wrist crops unavailable", err);
+      }
+    }
+    if (!cropDetector) break;
+    ctx.fillStyle = "black";
+    ctx.fillRect(0, 0, tile, tile);
+    ctx.drawImage(img, x, y, size, size, 0, 0, tile, tile);
+    const result = cropDetector.detect(crops);
+    const points = result.landmarks[0]?.map((p) => ({
+      x: (x + size * p.x) / w,
+      y: (y + size * p.y) / h,
     }));
-    return [describe(hands, j, points, img)];
-  });
+    if (!points || distance(points[0], wrist) > size * 0.4) continue;
+    const hand = describe(result, 0, points, img);
+    if (
+      results.some(
+        (r) => distance(r.wrist, hand.wrist) < Math.max(8, r.size * 0.55),
+      )
+    )
+      continue;
+    results.push({ ...hand, slot: i });
+  }
+  return results;
 }
 self.onmessage = async ({ data }) => {
   try {
@@ -164,6 +213,7 @@ self.onmessage = async ({ data }) => {
         if (matrix && result.faceBlendshapes?.length) {
           face = {
             matrix,
+            chin: result.faceLandmarks[0][152],
             scores: Object.fromEntries(
               result.faceBlendshapes[0].categories.map((v) => [
                 v.categoryName,
@@ -201,15 +251,16 @@ self.onmessage = async ({ data }) => {
             describe(result, j, points, img),
           );
           if (
-            !lastHands.length &&
+            lastHands.length < 2 &&
             pose &&
             (!data.handsMode || data.handsMode === "auto") &&
             Math.max(pose[15].visibility, pose[16].visibility) > 0.44
           ) {
-            lastHands = trackHands(img, pose, data.time + 1);
-            fallback = true;
+            const extra = await cropHands(img, pose, lastHands);
+            fallback = extra.length > lastHands.length;
+            lastHands = extra;
           }
-        } else lastHands = pose ? trackHands(img, pose, data.time) : [];
+        } else lastHands = pose ? await cropHands(img, pose, []) : [];
         handsAt = data.time;
       } catch (err) {
         handDetector = null;
@@ -237,6 +288,7 @@ self.onmessage = async ({ data }) => {
               : "small",
       height: img.height,
       hands: lastHands,
+      handTime: handsAt,
       aspect: data.image.width / data.image.height,
       pose: r.worldLandmarks[0],
       image: r.landmarks[0],

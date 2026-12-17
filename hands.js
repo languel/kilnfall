@@ -43,61 +43,95 @@ export function assignHands(image, hands, aspect) {
   }
   return matches;
 }
-export function handTargets(
-  p,
-  w,
-  image,
-  hands,
-  aspect,
-  mirror,
-  found = assignHands(image, hands, aspect),
-) {
-  sides.forEach((s, j) => {
+// Store unmirrored hand observations per anatomical source side. A reflected
+// rotation axis changes its y/z signs, a reflected direction changes x.
+export function handSign(key) {
+  return ["swingy", "swingz", "acrossx"].includes(key) ? -1 : 1;
+}
+const handKeys = [
+  ...fingerKeys,
+  "finger0",
+  "finger1",
+  "finger2",
+  "finger3",
+  "finger4",
+  "swingx",
+  "swingy",
+  "swingz",
+  "acrossx",
+  "acrossy",
+  "acrossz",
+  "confidence",
+];
+export function handTargets(p, w, found, mirror, history, poseOnly = false) {
+  return sides.map((s, j) => {
     const i = mirror ? 1 - j : j;
-    const get = (k) => vec(w[k + i], mirror);
+    const memory = (history[i] ??= {});
+    const get = (k) => vec(w[k + i], false);
     const valid = (...ids) => ids.every((k) => w?.[k + i].visibility > 0.5);
-    let palm,
-      across,
-      weight = 0,
-      fingers = [0, 0, 0, 0, 0];
-    for (const key of fingerKeys) p[s + key] = 0;
-    if (found[i]) {
-      const h = found[i].world.map((v) => vec(v, mirror));
-      fingers = curls(h);
-      const digits = measureDigits(h, j ? -1 : 1, found[i].points);
-      digits.forEach((angles, k) => {
-        if (!angles) return;
-        for (const [key, val] of Object.entries(angles))
-          p[s + "finger" + k + key] = val;
-      });
-      palm = h[9].clone().sub(h[0]);
-      across = h[5].clone().sub(h[17]);
-      weight = found[i].quality ?? 1;
-    } else if (valid(13, 15, 17, 19)) {
+    const hand = found[i];
+    let state = "waiting",
+      palm;
+    let last = memory.digits;
+    if (hand && !poseOnly && hand.quality >= 0.26) {
+      const h = hand.world.map((v) => vec(v, false));
+      const angles = measureDigits(h, i ? -1 : 1, hand.points);
+      const usable = angles.filter((a) => a && a.Trust >= 0.55).length;
+      if (usable >= 2) {
+        const next = { ...last, confidence: 1 };
+        const coarse = curls(h);
+        for (const [k, values] of angles.entries()) {
+          const name = "finger" + k;
+          if (!values || values.Trust < 0.55) continue;
+          // Partial or small detections can update a good pose slowly, but
+          // must never erase a reliable joint with an occluded fingertip.
+          const alpha = last
+            ? ratio((hand.quality - 0.22) / 0.5) * values.Trust
+            : 1;
+          if (last && hand.quality < 0.42 && memory.bestQuality > 0.7) continue;
+          const set = (key, v) => {
+            next[key] = key in next ? next[key] + (v - next[key]) * alpha : v;
+          };
+          set(name, coarse[k]);
+          for (const part of ["Base", "Middle", "Tip", "Spread"])
+            set(name + part, values[part]);
+          next[name + "Trust"] = 1;
+        }
+        if (!last || hand.quality >= 0.42 || memory.bestQuality <= 0.7) {
+          const across = h[5].clone().sub(h[17]).normalize();
+          for (const k of ["x", "y", "z"]) next["across" + k] = across[k];
+          palm = h[9].clone().sub(h[0]);
+          memory.bestQuality = hand.quality;
+          last = memory.digits = next;
+          state = "21 points";
+        }
+      }
+    } else if (poseOnly && valid(13, 15, 17, 19)) {
       const length = get(15).distanceTo(get(13));
       palm = get(17).add(get(19)).multiplyScalar(0.5).sub(get(15));
       if (length > 0.08 && palm.length() > 0.02) {
         const bend = ratio((0.46 - palm.length() / length) / 0.29);
-        fingers.fill(bend);
-        weight = 0.33;
+        last = memory.coarse = { confidence: 0.33 };
+        for (let k = 0; k < 5; k++) last["finger" + k] = bend;
+        state = "body";
       }
     }
-    p[s + "confidence"] = weight;
-    fingers.forEach((v, k) => (p[s + "finger" + k] = v));
-    const swing = new V();
-    if (weight && valid(13, 15)) {
+    if (poseOnly) last = memory.coarse;
+    if (last && palm && valid(13, 15)) {
       const fore = get(15).sub(get(13)).normalize();
       const angle = fore.angleTo(palm);
-      if (angle < 1.45)
-        swing
+      if (angle < 1.45) {
+        const swing = new V()
           .crossVectors(fore, palm)
           .normalize()
-          .multiplyScalar(Math.min(angle, 0.55) * weight);
+          .multiplyScalar(Math.min(angle, 0.76) * last.confidence);
+        for (const k of ["x", "y", "z"]) last["swing" + k] = swing[k];
+      }
     }
-    for (const a of ["x", "y", "z"]) {
-      p[s + "swing" + a] = swing[a];
-      p[s + "across" + a] = across?.normalize()[a] || 0;
-    }
+    for (const key of handKeys)
+      p[s + key] = (last?.[key] ?? 0) * (mirror ? handSign(key) : 1);
+    if (last && state === "waiting") state = "held";
+    return state;
   });
 }
 // SOMA skinning matrices are displacements in bind space. Rotate around each

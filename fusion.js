@@ -1,3 +1,4 @@
+import { confirmHand, chinSupport } from "./contact.js";
 import { faceKeys } from "./channels.js";
 import { fingerKeys } from "./digits.js";
 import { Vector3 as V } from "three";
@@ -35,7 +36,11 @@ export function associate(image, w, hands, aspect, history, time) {
     const span = d(elbow, h.wrist) / reach;
     if (w[13 + i].visibility > 0.52 && span > 1.95) return 4;
     if (vis < 0.45 && continuity === null && sideWeight < 0.45) return 1;
+    // If the wrist is clearly localized, favor the crop's source wrist
+    // over an inconsistent selfie classification at the crossing.
+    const slotPenalty = h.slot != null && h.slot !== i ? 0.28 * vis : 0;
     return (
+      slotPenalty +
       proximity * vis ** 2 * 0.95 +
       side * sideWeight * 0.55 +
       (continuity === null ? 0 : continuity * 0.47) +
@@ -108,7 +113,8 @@ export function handQuality(hand) {
       .length / 21;
   return unit((hand.size - 4) / 25) * visible;
 }
-export function independentHands(hands = []) {
+export function independentHands(data, history) {
+  const hands = data.hands || [];
   const found = [];
   for (const h of hands) {
     if (h.sideScore < 0.72) continue;
@@ -117,7 +123,9 @@ export function independentHands(hands = []) {
     if (quality > Math.max(0.25, found[i]?.quality || 0))
       found[i] = { ...h, quality };
   }
-  return found;
+  return [0, 1].map((i) =>
+    confirmHand(found[i], (history[i] ??= {}), data, true),
+  );
 }
 export function fuseWrists(data, w, history, estimate = true) {
   const { image, hands = [], aspect, time = 0 } = data;
@@ -129,9 +137,9 @@ export function fuseWrists(data, w, history, estimate = true) {
     6,
   );
   const stats = [];
+  const cropped = Math.min(w[23].visibility, w[24].visibility) <= 0.46;
   for (let i = 0; i < 2; i++) {
-    const hand = found[i],
-      joint = w[15 + i],
+    const joint = w[15 + i],
       elbow = w[13 + i];
     const status = (stats[i] = { pose: joint.visibility, hand: 0, weight: 0 });
     const shoulder = w[11 + i],
@@ -144,18 +152,30 @@ export function fuseWrists(data, w, history, estimate = true) {
           ? clamp(joint.z - shoulder.z, -0.48, -0.08)
           : null;
     }
+    const raw = found[i];
+    const hand = (found[i] = confirmHand(
+      raw && { ...raw, quality: handQuality(raw) },
+      memory,
+      data,
+      cropped,
+    ));
     if (hand) {
-      status.hand = handQuality(hand);
-      found[i] = { ...hand, quality: status.hand };
-      if (status.hand >= 0.4) Object.assign(memory, hand.wrist, { time });
+      status.hand = hand.quality;
+      if (hand.quality >= 0.4) Object.assign(memory, hand.wrist, { time });
     }
     if (shoulder.visibility <= 0.46) continue;
-    const quality = status.hand;
+    const support =
+      cropped &&
+      estimate &&
+      chinSupport(memory, data, hand, image[15 + i], joint.visibility);
+    status.chin = !!support;
+    const anchor = hand?.wrist || support;
+    const quality = support ? Math.max(0.76, status.hand) : status.hand;
     const strength = quality
       ? quality ** 2 / (quality ** 2 + 3 * joint.visibility ** 2)
       : 0;
     const alpha = unit(strength * quality * 1.28);
-    if (elbow.visibility <= 0.46) {
+    if (elbow.visibility <= 0.46 || (support && elbow.visibility < 0.65)) {
       if (
         !estimate ||
         span < 0.055 ||
@@ -167,8 +187,8 @@ export function fuseWrists(data, w, history, estimate = true) {
       const weight = quality < 0.4 ? 0 : joint.visibility <= 0.46 ? 1 : alpha;
       const wrist = weight
         ? {
-            x: raw.x + weight * (hand.wrist.x - raw.x),
-            y: raw.y + weight * (hand.wrist.y - raw.y),
+            x: raw.x + weight * (anchor.x - raw.x),
+            y: raw.y + weight * (anchor.y - raw.y),
           }
         : raw;
       status.estimate = estimateArm(
@@ -187,8 +207,8 @@ export function fuseWrists(data, w, history, estimate = true) {
     }
     if (quality < 0.26) continue;
     const e = image[13 + i];
-    let x = (hand.wrist.x - e.x) * aspect * scale,
-      y = (hand.wrist.y - e.y) * scale;
+    let x = (anchor.x - e.x) * aspect * scale,
+      y = (anchor.y - e.y) * scale;
     const length = clamp(
       Math.hypot(joint.x - elbow.x, joint.y - elbow.y, joint.z - elbow.z),
       0.235,
@@ -260,7 +280,7 @@ export function reliability(w, face, mirror, found) {
       "acrossz",
       "confidence",
     ])
-      q[s + k] = found[i]?.quality ?? fore * 0.4;
+      q[s + k] = found[i]?.response ?? found[i]?.quality ?? fore * 0.4;
   });
   return q;
 }

@@ -2,7 +2,7 @@ import { calibratedFace } from "./channels.js";
 import { Take, limit, framing } from "./take.js";
 import { response } from "./fusion.js";
 import { travelTracker, trailColors } from "./travel.js";
-import { solveInput, portraitAnchor } from "./input.js";
+import { solveInput, portraitAnchor, reflectPose } from "./input.js";
 import { initControls, settings } from "./controls.js";
 import load from "@mujoco/mujoco";
 import wasm from "@mujoco/mujoco/mujoco.wasm?url";
@@ -106,6 +106,28 @@ const anchor = portraitAnchor();
 let portrait = null,
   switchCount = 0;
 const wristHistory = [];
+let handStates = ["waiting", "waiting"];
+function handReadout(states, wrists) {
+  handStates = states;
+  const mirror = $("mirror").checked;
+  $("fingerStatus").textContent = states
+    .map((state, i) => {
+      const chin = wrists[mirror ? 1 - i : i]?.chin;
+      return (i ? "R" : "L") + " · " + state + (chin ? " · chin" : "");
+    })
+    .join("   /   ");
+  $("weights").textContent = wrists.length
+    ? "Wrist correction · " +
+      ["L", "R"]
+        .map((s, j) => {
+          const { weight, estimate } = wrists[mirror ? 1 - j : j];
+          return (
+            s + " " + Math.round(100 * weight) + "%" + (estimate ? "*" : "")
+          );
+        })
+        .join(" / ")
+    : "";
+}
 let confidence = {};
 function resetTravel() {
   confidence = {};
@@ -199,6 +221,8 @@ function stop() {
   $("neutral").textContent = "Set neutral face";
   session++;
   $("weights").textContent = "";
+  $("fingerStatus").textContent = "";
+  handStates = ["waiting", "waiting"];
   $("featuresStatus").textContent = "";
   portrait = null;
   switchCount = 0;
@@ -347,26 +371,17 @@ function processFrame(data) {
   const input = neutralScores
     ? { ...data, face: calibratedFace(data.face, neutralScores) }
     : data;
-  const solved = solveInput(
+  const result = solveInput(
     input,
     $("mirror").checked,
     tracked,
     wristHistory,
     $("elbows").checked,
   );
+  const solved = result?.missing ? null : result;
   const wrists = solved?.stats || [];
-  lastOverlay = { ...data, arms: wrists.map((v) => v.estimate) };
-  $("weights").textContent = wrists.length
-    ? "Hand contribution · " +
-      ["L", "R"]
-        .map((s, j) => {
-          const { weight, estimate } = wrists[$("mirror").checked ? 1 - j : j];
-          return (
-            s + " " + Math.round(100 * weight) + "%" + (estimate ? "*" : "")
-          );
-        })
-        .join(" / ")
-    : "";
+  lastOverlay = { ...data, wrists, arms: wrists.map((v) => v.estimate) };
+  handReadout(result?.states || ["waiting", "waiting"], wrists);
   confidence = solved?.confidence || {};
   if (solved) {
     if (solved.portrait === portrait) switchCount = 0;
@@ -385,7 +400,7 @@ function processFrame(data) {
     lastGood = data.time;
     $("stance").textContent = solved.label;
   } else if (data.time - lastGood > 500) {
-    tracked = { ...rest };
+    tracked = result?.p ?? { ...rest };
     $("stance").textContent = "Waiting for pose";
   }
   $("signal").textContent = take.playing
@@ -591,6 +606,21 @@ async function run() {
     },
     () => (manual = null),
   );
+  $("mirror").addEventListener("change", () => {
+    tracked = reflectPose(tracked);
+    pose = reflectPose(pose);
+    confidence = Object.fromEntries(
+      Object.entries(reflectPose(confidence)).map(([k, v]) => [k, Math.abs(v)]),
+    );
+    manual = null;
+    rig.reset(pose, settings);
+    if (lastOverlay) handReadout([...handStates].reverse(), lastOverlay.wrists);
+    const focus = $("focus");
+    if (focus.value === "L" || focus.value === "R") {
+      focus.value = focus.value === "L" ? "R" : "L";
+      focus.onchange();
+    }
+  });
   $("character").onchange = async () => {
     const picker = $("character");
     picker.disabled = true;
@@ -833,18 +863,9 @@ async function run() {
           : "Select Iris above the stage for full facial expressions.",
       Shoulders: "Try Reach to check overhead motion.",
       Hands: rig.tracking
-        ? ["L", "R"]
-            .map(
-              (s, i) =>
-                (i ? "Right" : "Left") +
-                " · " +
-                (tracked[s + "finger2Trust"] > 0
-                  ? "21 points"
-                  : tracked[s + "confidence"]
-                    ? "estimated"
-                    : "rest"),
-            )
-            .join("   /   ")
+        ? handStates
+            .map((v, i) => (i ? "Right" : "Left") + " · " + v)
+            .join(" / ")
         : "Try Guard for closed hands or Rest for relaxed fingers.",
     };
     const note = notes[feedback.dataset.group] || "";

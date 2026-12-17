@@ -21,7 +21,15 @@ try {
   console.log(await page.innerText("#feedback"));
   await page.waitForTimeout(350);
   await page.screenshot({ path: "precise.png" });
-  await page.selectOption("#focus", "R");
+  const before = (await page.innerText("#fingerStatus"))
+    .split("/")
+    .map((v) => v.trim().slice(1).trim());
+  await page.click("#mirror");
+  await expect(page.locator("#focus")).toHaveValue("R");
+  const after = (await page.innerText("#fingerStatus"))
+    .split("/")
+    .map((v) => v.trim().slice(1).trim());
+  expect(after).toEqual(before.reverse());
   await page.waitForTimeout(150);
   await page.screenshot({ path: "preciseR.png" });
   expect(errors).toEqual([]);

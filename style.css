@@ -505,6 +505,7 @@ label:has(#mirror) {
   border-radius: 6px;
 }
 #featuresStatus,
+#fingerStatus,
 #weights {
   font-size: 12px;
   color: var(--muted);

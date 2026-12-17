@@ -2,7 +2,7 @@ import { fuseWrists, reliability, independentHands } from "./fusion.js";
 import { rest } from "./rig.js";
 import { retarget } from "./motion.js";
 import { expression } from "./face.js";
-import { handTargets } from "./hands.js";
+import { handTargets, handSign } from "./hands.js";
 
 // World points may be confident even when the joint lies outside the frame.
 export function solveInput(
@@ -26,12 +26,25 @@ export function solveInput(
     shoulders = ok(11, 12);
   const { found, stats } = w
     ? fuseWrists(data, w, history, estimate)
-    : { found: independentHands(data.hands), stats: [] };
+    : { found: independentHands(data, history), stats: [] };
   let p = w && retarget(w, mirror, previous);
   const handOnly = !p && !face && found.some(Boolean);
+  const poseOnly = data.handSource === "off";
+  if (
+    !p &&
+    !face &&
+    !handOnly &&
+    history.some((h) => h?.digits || h?.coarse || h?.arm?.lift !== undefined)
+  ) {
+    const held = { ...rest };
+    const states = handTargets(held, null, [], mirror, history, poseOnly);
+    armMemory(held, null, mirror, history);
+    return { missing: true, p: held, states };
+  }
   if (!p && !face && !handOnly) return null;
   if (!p) p = { ...rest };
-  handTargets(p, w, image, data.hands || [], data.aspect, mirror, found);
+  armMemory(p, w, mirror, history);
+  const states = handTargets(p, w, found, mirror, history, poseOnly);
   const eyes = face?.points?.slice(1, 3);
   const pixels = eyes
     ? Math.hypot((eyes[0].x - eyes[1].x) * data.aspect, eyes[0].y - eyes[1].y) *
@@ -65,6 +78,7 @@ export function solveInput(
     label,
     confidence,
     stats,
+    states,
     quality,
     portrait: !hips,
     travel: hips && shoulders,
@@ -112,4 +126,40 @@ export function portraitAnchor() {
       p.tilt = Math.max(-27, Math.min(27, p.tilt - shift));
     },
   };
+}
+
+// Retain the last observed arm when a crop loses its reference points.
+// A visible elbow may still drive the upper arm with a hidden wrist.
+function armMemory(p, w, mirror, history) {
+  for (const [j, s] of ["L", "R"].entries()) {
+    const i = mirror ? 1 - j : j;
+    const memory = (history[i] ??= {});
+    const arm = (memory.arm ??= {});
+    const upper = w?.[11 + i].visibility > 0.46 && w[13 + i].visibility > 0.46;
+    for (const k of ["lift", "sweep", "roll", "curl"]) {
+      const seen =
+        upper && (k === "lift" || k === "sweep" || w[15 + i].visibility > 0.46);
+      if (seen) arm[k] = p[s + k];
+      else if (k in arm) p[s + k] = arm[k];
+    }
+  }
+}
+
+// Swap cached targets immediately too, including while the video is held.
+export function reflectPose(p) {
+  const out = { ...p };
+  for (const key in p) {
+    if (key.startsWith("L") || key.startsWith("R")) {
+      const k = key.slice(1);
+      out[(key[0] === "L" ? "R" : "L") + k] = p[key] * handSign(k);
+    } else if (/^(lean|look|turn|pelvisYaw|tilt)$/.test(key))
+      out[key] = -p[key];
+    else if (/^face_.*(Left|Right)$/.test(key))
+      out[
+        key.replace(/(Left|Right)$/, (v) => (v === "Left" ? "Right" : "Left"))
+      ] = p[key];
+    else if (/^(smile|blink|brow)[LR]$/.test(key))
+      out[key.slice(0, -1) + (key.endsWith("L") ? "R" : "L")] = p[key];
+  }
+  return out;
 }

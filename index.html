@@ -145,7 +145,7 @@
                   <option value="auto">Auto</option>
                   <option value="full">Full frame</option>
                   <option value="crop">Wrist crops</option>
-                  <option value="off">Off</option>
+                  <option value="off">Body only</option>
                 </select></label
               >
               <label
@@ -157,6 +157,10 @@
               >
             </div>
             <div id="featuresStatus"></div>
+            <div
+              id="fingerStatus"
+              title="21 points means a matched MediaPipe hand. Held retains the last reliable finger angles. Waiting needs a clear hand. Chin indicates a short face-relative wrist reference."
+            ></div>
             <button
               hidden
               id="neutral"

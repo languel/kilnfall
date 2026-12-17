@@ -48,3 +48,63 @@ assert.equal(measureDigits(h, 1, points)[1], null);
 console.log(
   "Hand-only capture, isolated knuckles, mirror, tip limit and collapsed segment passed",
 );
+
+// Require distinct, coherent detections for a cropped hand. Its last trusted
+// articulation and wrist orientation survive missing and weak samples.
+const history = [];
+const take = (time, hands, mirror = false, handTime = time) =>
+  solveInput(
+    { handTime, time, hands, aspect: 1, height: 600 },
+    mirror,
+    rest,
+    history,
+  );
+assert.equal(take(0, [hand]), null);
+assert.equal(take(16, [hand], false, 0), null);
+const live = take(48, [hand]);
+assert.equal(live.states[0], "21 points");
+const lost = take(900, []);
+assert.equal(lost.states[0], "held");
+near(lost.p.Lfinger1Middle, Math.PI / 2);
+const weakHand = {
+  ...hand,
+  size: 12,
+  world: open.map((v) => ({ x: v.x, y: -v.y, z: -v.z })),
+};
+take(930, [weakHand]);
+const weak = take(980, [weakHand]);
+near(weak.p.Lfinger1Middle, Math.PI / 2);
+const flipped = take(1200, [], true);
+near(flipped.p.Rfinger1Middle, live.p.Lfinger1Middle);
+near(flipped.p.Racrossx, -live.p.Lacrossx);
+assert.equal(flipped.states[1], "held");
+import { reflectPose } from "./input.js";
+const reflected = reflectPose(live.p);
+near(reflected.Rfinger1Middle, flipped.p.Rfinger1Middle);
+near(reflectPose(reflected).Lacrossx, live.p.Lacrossx);
+import { chinSupport } from "./contact.js";
+const contact = {};
+const ref = {
+  face: {
+    chin: { x: 0.5, y: 0.45 },
+    points: [{}, { x: 0.46, y: 0.32 }, { x: 0.54, y: 0.32 }],
+  },
+  aspect: 1,
+  time: 0,
+};
+const prop = {
+  quality: 0.9,
+  points: Array(21).fill(ref.face.chin),
+  wrist: { x: 0.51, y: 0.55 },
+};
+assert.equal(chinSupport(contact, ref, prop, prop.wrist, 1), null);
+ref.time = 105;
+assert.ok(chinSupport(contact, ref, prop, prop.wrist, 1));
+ref.time = 225;
+ref.face.chin.x += 0.02;
+near(chinSupport(contact, ref, null, {}, 0).x, 0.53);
+assert.equal(chinSupport(contact, ref, null, { x: 0.55, y: 0.8 }, 1), null);
+assert.equal(chinSupport(contact, ref, null, {}, 0), null);
+console.log(
+  "Stable entry, dropout, weak reacquisition, mirrored hold and chin release passed",
+);
