@@ -46,7 +46,7 @@ try {
     await page.click("#stop");
   }
   await page.click("#camera");
-  await expect(page.locator("#signal")).toContainText("Show shoulders", {
+  await expect(page.locator("#signal")).toContainText("Show face", {
     timeout: 8000,
   });
   await page.click("#stop");

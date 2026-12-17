@@ -1,3 +1,4 @@
+import { faceShapes, jawBone } from "./face.js";
 import { trailColors } from "./travel.js";
 import { handRig } from "./hands.js";
 import { footSolver } from "./feet.js";
@@ -20,7 +21,16 @@ export async function stage(host, rig) {
   orbit.maxZoom = 6;
   orbit.maxPolarAngle = 1.57;
   orbit.minPolarAngle = 0.28;
+  let portrait = false;
   function home(side = false) {
+    if (portrait) {
+      orbit.target.set(0, 1.53, -0.03);
+      cam.position.set(side ? 5 : 0, 1.58, side ? 0 : 5);
+      cam.zoom = 3.85;
+      cam.updateProjectionMatrix();
+      orbit.update();
+      return;
+    }
     const center = rig.tracking ? 0.68 : 0;
     orbit.target.set(0, 1, center);
     cam.position.set(
@@ -117,6 +127,7 @@ export async function stage(host, rig) {
     else geom.setAttribute(attr, data);
   }
   geom.computeVertexNormals();
+  const expressions = faceShapes(geom);
   const mesh = new T.SkinnedMesh(
     geom,
     new T.MeshStandardMaterial({
@@ -218,6 +229,11 @@ export async function stage(host, rig) {
   let revision = -1,
     clock = 0;
   function draw(pose, elapsed, motion) {
+    if (portrait !== motion.portrait) {
+      portrait = motion.portrait;
+      home();
+    }
+    expressions(mesh, pose, settings.expression / 100);
     const target = new V(motion.x, 0, motion.z);
     if (revision !== motion.revision) {
       feet.reset();
@@ -283,6 +299,13 @@ export async function stage(host, rig) {
         const parent = bones[sk.parents[i]];
         b.position.copy(parent.position);
         b.quaternion.copy(parent.quaternion);
+        if (i === 8)
+          jawBone(
+            b,
+            parent,
+            bind[i],
+            Math.min(0.43, (pose.jaw * 0.52 * settings.expression) / 100),
+          );
         hands(i, b, parent, pose, settings);
       }
       points[i].copy(bind[i]).applyQuaternion(b.quaternion).add(b.position);

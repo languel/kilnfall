@@ -2,6 +2,15 @@
 const groups = {
   Motion: [
     [
+      "expression",
+      "Facial expression",
+      0,
+      170,
+      105,
+      "%",
+      "Scales jaw opening, smile, lip rounding, eyelids and brows. Head rotation stays independent.",
+    ],
+    [
       "strength",
       "Drive strength",
       35,

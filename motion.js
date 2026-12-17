@@ -80,22 +80,36 @@ export function retarget(w, mirror, prev = rest) {
     return new V(mirror ? -v.x : v.x, -v.y, -v.z);
   };
   const ok = (...ids) => ids.every((i) => w[flip(i)]?.visibility > 0.46);
-  if (!ok(11, 12, 23, 24)) return null;
+  const upper = ok(11, 12),
+    lower = ok(23, 24);
+  if (!upper && !lower && !ok(0, 7, 8) && !ok(11, 13) && !ok(12, 14))
+    return null;
   const shoulders = at(11).add(at(12)).multiplyScalar(0.5);
   const up = shoulders.clone().sub(at(23).add(at(24)).multiplyScalar(0.5));
   const right = at(11).sub(at(12));
   const hips = at(23).sub(at(24));
-  p.pelvisYaw = clamp(-Math.atan2(hips.z, hips.x) / rad, -100, 100);
-  p.turn = clamp(-Math.atan2(right.z, right.x) / rad - p.pelvisYaw, -50, 50);
+  p.pelvisYaw = !lower
+    ? 0
+    : clamp(-Math.atan2(hips.z, hips.x) / rad, -100, 100);
+  p.turn = !upper
+    ? 0
+    : clamp(-Math.atan2(right.z, right.x) / rad - p.pelvisYaw, -50, 50);
   const facing = (p.turn + p.pelvisYaw) * rad;
   up.applyAxisAngle(Y, -facing);
-  p.lean = clamp(-Math.atan2(up.x, up.y) / rad, -28, 28);
-  p.bend = clamp(Math.atan2(up.z, up.y) / rad - 6, -17, 42);
+  p.lean = !upper
+    ? 0
+    : !lower
+      ? clamp((Math.atan2(right.y, right.x) / rad) * 0.65, -16, 16)
+      : clamp(-Math.atan2(up.x, up.y) / rad, -28, 28);
+  p.bend =
+    !lower || !upper ? 0 : clamp(Math.atan2(up.z, up.y) / rad - 6, -17, 42);
   const local = (v) =>
     v
       .applyAxisAngle(Y, -facing)
       .applyAxisAngle(Z, -p.lean * rad)
       .applyAxisAngle(X, -p.bend * rad);
+  p.nod *= 0.9;
+  p.look *= 0.9;
   if (ok(0, 7, 8)) {
     const face = local(at(0).sub(at(7).add(at(8)).multiplyScalar(0.5)));
     p.look = clamp(Math.atan2(face.x, face.z) / rad, -60, 60);
@@ -114,7 +128,7 @@ export function retarget(w, mirror, prev = rest) {
   sides.forEach((s, i) => {
     const a = i ? -1 : 1;
     const thigh = pelvisLocal(at(25 + i).sub(at(23 + i))).normalize();
-    if (ok(25 + i) && thigh.lengthSq() > 0.5) {
+    if (ok(23 + i, 25 + i) && thigh.lengthSq() > 0.5) {
       const hip = clamp(Math.atan2(thigh.z, -thigh.y) / rad - 3.2, -28, 115);
       const spread = clamp(
         Math.asin(clamp(a * thigh.x, -1, 1)) / rad - 4,
@@ -136,7 +150,7 @@ export function retarget(w, mirror, prev = rest) {
         relax(s + "twist");
       }
     } else for (const key of ["hip", "spread", "knee", "twist"]) relax(s + key);
-    if (ok(27 + i, 29 + i, 31 + i)) {
+    if (ok(23 + i, 25 + i, 27 + i, 29 + i, 31 + i)) {
       const foot = pelvisLocal(at(31 + i).sub(at(29 + i)));
       p[s + "footYaw"] = clamp(
         Math.atan2(foot.x, foot.z) / rad - a * 10,

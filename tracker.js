@@ -2,6 +2,7 @@
 self.exports = {};
 importScripts(new URL("./vision.js", self.location.href).href);
 let detector,
+  faceDetector,
   handDetector,
   lastHands = [],
   handsAt = -Infinity;
@@ -81,10 +82,54 @@ self.onmessage = async ({ data }) => {
       } catch (err) {
         console.warn("Using pose-based hand estimates", err);
       }
+      try {
+        faceDetector = await api.FaceLandmarker.createFromOptions(
+          await api.FilesetResolver.forVisionTasks(
+            new URL("./wasm", self.location.href).href,
+          ),
+          {
+            baseOptions: {
+              modelAssetPath: new URL("./face.task", self.location.href).href,
+            },
+            runningMode: "VIDEO",
+            numFaces: 1,
+            outputFaceBlendshapes: true,
+            outputFacialTransformationMatrixes: true,
+            minFaceDetectionConfidence: 0.48,
+            minFacePresenceConfidence: 0.5,
+          },
+        );
+      } catch (err) {
+        console.warn("Face unavailable", err);
+      }
       postMessage({ ready: true });
       return;
     }
     const r = detector.detectForVideo(data.image, data.time);
+    let face = null;
+    if (faceDetector) {
+      try {
+        const result = faceDetector.detectForVideo(data.image, data.time);
+        const matrix = result.facialTransformationMatrixes?.[0]?.data;
+        if (matrix && result.faceBlendshapes?.length) {
+          face = {
+            matrix,
+            scores: Object.fromEntries(
+              result.faceBlendshapes[0].categories.map((v) => [
+                v.categoryName,
+                v.score,
+              ]),
+            ),
+            points: [1, 33, 263, 61, 291, 13, 14].map(
+              (i) => result.faceLandmarks[0][i],
+            ),
+          };
+        }
+      } catch (err) {
+        faceDetector = null;
+        console.warn("Face unavailable", err);
+      }
+    }
     if (handDetector && r.landmarks.length && data.time - handsAt >= 55) {
       try {
         lastHands = trackHands(data.image, r.landmarks[0], data.time);
@@ -96,6 +141,7 @@ self.onmessage = async ({ data }) => {
       }
     }
     postMessage({
+      face,
       hands: lastHands,
       aspect: data.image.width / data.image.height,
       pose: r.worldLandmarks[0],

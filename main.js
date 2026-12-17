@@ -1,5 +1,5 @@
 import { travelTracker, trailColors } from "./travel.js";
-import { handTargets } from "./hands.js";
+import { solveInput, portraitAnchor } from "./input.js";
 import { initControls, settings } from "./controls.js";
 import load from "@mujoco/mujoco";
 import wasm from "@mujoco/mujoco/mujoco.wasm?url";
@@ -18,7 +18,7 @@ import {
 } from "lucide";
 import { puppet, rest, dt } from "./rig.js";
 import { stage } from "./view.js";
-import { retarget, study } from "./motion.js";
+import { study } from "./motion.js";
 const $ = (id) => document.getElementById(id);
 const icons = () =>
   createIcons({
@@ -89,7 +89,11 @@ let revision = 0,
   epoch = 0,
   startFile = false,
   lastOverlay = null;
+const anchor = portraitAnchor();
+let portrait = null,
+  switchCount = 0;
 function resetTravel() {
+  anchor.reset();
   travel.reset();
   revision++;
   epoch++;
@@ -132,6 +136,8 @@ function pause(on) {
 }
 function stop() {
   session++;
+  portrait = null;
+  switchCount = 0;
   resetTravel();
   startFile = false;
   worker?.terminate();
@@ -249,34 +255,33 @@ async function source(type, file) {
         video.play().catch(() => {});
       }
       lastOverlay = data;
-      const p = data.pose && retarget(data.pose, $("mirror").checked, tracked);
-      if (p) {
-        handTargets(
-          p,
-          data.pose,
-          data.image,
-          data.hands || [],
-          data.aspect,
-          $("mirror").checked,
-        );
-        travel.observe(data.image, data.pose, data.aspect, data.mediaTime);
-        tracked = p;
+      const solved = solveInput(data, $("mirror").checked, tracked);
+      if (solved) {
+        if (solved.portrait === portrait) switchCount = 0;
+        else if (portrait === null || ++switchCount >= 6) {
+          anchor.reset();
+          portrait = solved.portrait;
+          switchCount = 0;
+          travel.reset();
+          revision++;
+        }
+        if (solved.travel && !portrait)
+          travel.observe(data.image, data.pose, data.aspect, data.mediaTime);
+        if (portrait && solved.portrait)
+          anchor.apply(solved, data, $("mirror").checked, performance.now());
+        tracked = solved.p;
         lastGood = performance.now();
-        const visible = [0, 1].filter((i) =>
-          [25, 27].every((j) => data.pose[j + i].visibility > 0.46),
-        ).length;
-        $("stance").textContent = [
-          "Legs out of view",
-          "One leg tracked",
-          "Both legs tracked",
-        ][visible];
+        $("stance").textContent = solved.label;
       } else if (performance.now() - lastGood > 500) {
         tracked = { ...rest };
         $("stance").textContent = "Waiting for pose";
       }
-      $("signal").textContent = p
-        ? "Tracking · " + Math.round(lastGood - data.time) + " ms"
-        : "Show shoulders and hips";
+      $("signal").textContent = solved
+        ? "Tracking · " +
+          (data.face ? "Face · " : "") +
+          Math.round(lastGood - data.time) +
+          " ms"
+        : "Show face or body";
       drawOverlay(data);
     };
     worker.postMessage("init");
@@ -289,6 +294,20 @@ function drawOverlay(data) {
   canvas.height = sample ? crop()[3] : video.videoHeight;
   const c = canvas.getContext("2d");
   if (sample) c.drawImage(video, ...crop(), 0, 0, canvas.width, canvas.height);
+  if (data.face) {
+    c.fillStyle = "#ffe48d";
+    for (const a of data.face.points) {
+      c.beginPath();
+      c.arc(
+        a.x * canvas.width,
+        a.y * canvas.height,
+        canvas.height * 0.006,
+        0,
+        Math.PI * 2,
+      );
+      c.fill();
+    }
+  }
   c.strokeStyle = "#abffdc";
   c.lineWidth = canvas.width / 240;
   const point = (i) => [
@@ -457,7 +476,9 @@ async function run() {
               (command[n] - pose[n]) *
                 (/finger|swing|across|confidence/.test(n)
                   ? Math.min(k, 1 - Math.exp(-dt / 0.095))
-                  : k),
+                  : /blink|jaw|smile|pucker|brow/.test(n)
+                    ? Math.max(k, 1 - Math.exp(-dt / 0.032))
+                    : k),
             ),
           );
         }
@@ -488,7 +509,12 @@ async function run() {
         ctx.stroke();
       }
     }
-    const enabled = mode !== "demo" && $("travel").checked;
+    const close = mode !== "demo" && !!portrait;
+    const enabled = mode !== "demo" && !close && $("travel").checked;
+    $("travelInfo").hidden = !enabled;
+    $("travel").disabled = close;
+    $("travel").parentElement.hidden = close;
+    $("trails").parentElement.hidden = close;
     const mirror = $("mirror").checked;
     const motion = enabled
       ? travel.offset(mirror, +$("depth").value / 100)
@@ -497,10 +523,12 @@ async function run() {
       enabled && lastOverlay && (held || paused || now - lastGood < 500)
         ? travel.support(mirror, lastOverlay.aspect)
         : null;
+    motion.portrait = close;
+    $("hint").hidden = close;
     motion.depth = +$("depth").value / 100;
     motion.revision = revision;
     motion.held = held || paused;
-    motion.trails = mode !== "demo" && $("trails").checked;
+    motion.trails = !close && mode !== "demo" && $("trails").checked;
     view.draw(pose, paused ? 0 : elapsed, motion);
     const readout = travel.calibrated
       ? "X " + motion.x.toFixed(2) + " · Z " + motion.z.toFixed(2) + " m"

@@ -109,8 +109,43 @@ try {
   assert.deepEqual([...rig.data.eq_active], [1, 1]);
   assert.ok(Math.abs(ankle("L", 0) - 0.157) < 1e-5);
   w[11].visibility = 0;
+  assert.ok(retarget(w, false));
+  w.forEach((pt) => (pt.visibility = 0));
   assert.equal(retarget(w, false), null);
   rig.target(rest);
 } finally {
   rig.dispose();
 }
+
+import { solveInput } from "./input.js";
+import { Matrix4 } from "three";
+const face = {
+  matrix: new Matrix4().makeRotationY(0.3).toArray(),
+  scores: { jawOpen: 0.68, eyeBlinkLeft: 0.95, mouthSmileRight: 0.7 },
+};
+const head = solveInput({ face }, false, rest);
+assert.equal(head.label, "Face tracked");
+assert.equal(head.p.jaw, 0.68);
+assert.ok(head.p.look > 15 && head.p.blinkL > 0.9);
+const reversed = solveInput({ face }, true, rest);
+assert.equal(reversed.p.look, -head.p.look);
+assert.equal(reversed.p.blinkR, head.p.blinkL);
+const body = Array.from({ length: 33 }, (_, i) => ({
+  x: i % 2 ? 0.3 : -0.3,
+  y: 0,
+  z: 0,
+  visibility: 1,
+}));
+const image = body.map((_, i) => ({
+  x: i % 2 ? 0.7 : 0.3,
+  y: i >= 23 ? 1.3 : 0.5,
+  visibility: 1,
+}));
+const cropped = solveInput({ pose: body, image, aspect: 1 }, false, rest);
+assert.equal(cropped.label, "Shoulders tracked");
+assert.equal(cropped.travel, false);
+assert.equal(cropped.p.Lknee, 0);
+assert.equal(solveInput({}, true, rest), null);
+console.log(
+  "Face-only, mirrored expression and cropped shoulder inputs passed",
+);

@@ -8,6 +8,15 @@ export const rest = {
   bend: 0,
   turn: 0,
   nod: 0,
+  tilt: 0,
+  jaw: 0,
+  blinkL: 0,
+  blinkR: 0,
+  smileL: 0,
+  smileR: 0,
+  browL: 0,
+  browR: 0,
+  pucker: 0,
   look: 0,
   squat: 0,
   pelvisYaw: 0,
@@ -98,7 +107,7 @@ function build() {
  ${link("0 .05 0", 0.117, 11)}
  ${body("torso", "0 .051 -.001")}${joint("turn", "0 1 0", -52, 52, 430, 35, 125)}${joint("lean", "0 0 1", -29, 29, 530, 42, 145)}${joint("bend", "1 0 0", -19, 48, 580, 48, 165)}
  <geom type="capsule" fromto="0 .06 0 0 .275 0" size=".122" mass="22" contype="1" conaffinity="6"/>
- ${body("head", "0 .408 -.009")}${joint("look", "0 1 0", -64, 64, 39, 3.1, 18)}${joint("nod", "1 0 0", -31, 38, 48, 4.3, 22)}
+ ${body("head", "0 .408 -.009")}${joint("look", "0 1 0", -64, 64, 39, 3.1, 18)}${joint("tilt", "0 0 1", -29, 29, 38, 3.8, 18)}${joint("nod", "1 0 0", -31, 38, 48, 4.3, 22)}
  <geom type="sphere" size=".104" pos="0 .17 .04" mass="5" contype="1" conaffinity="6"/></body>
  ${sides.map(arm).join("")}</body>${sides.map(leg).join("")}</body></worldbody>
  <equality>${sides.map((s) => `<connect body1="${s}ankle" anchor="0 0 0" solref=".009 1" solimp=".99 .999 .001"/>`).join("")}</equality></mujoco>`;
