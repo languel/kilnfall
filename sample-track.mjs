@@ -9,7 +9,9 @@ try {
   await page.goto("http://127.0.0.1:5193");
   const frames = await page.evaluate(async () => {
     const v = document.createElement("video");
-    v.src = "/sample.mp4";
+    const response=await fetch("https://raw.githubusercontent.com/toyxyz/toyxyz_RGBMocap/5aae274434c49b8d85554a9645a1adf967abcef1/docs/samples/motion-capture.mp4");
+    if(!response.ok)throw new Error("Sample HTTP "+response.status);
+    v.src=URL.createObjectURL(await response.blob());
     v.muted = true;
     await new Promise((r) => (v.onloadeddata = r));
     const w = new Worker("/tracker.js");
@@ -22,7 +24,7 @@ try {
     await send("init");
     let result = [];
     for (let i = 0; i < 96; i++) {
-      v.currentTime = (i + 0.2) / 24;
+      v.currentTime = 2 + (i + 0.2) / 24;
       await new Promise((r) => (v.onseeked = r));
       const image = await createImageBitmap(
         v,
