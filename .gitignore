@@ -1,0 +1,8 @@
+node_modules/
+public/
+dist/
+*.log
+*.png
+*.mp4
+*.webm
+.DS_Store

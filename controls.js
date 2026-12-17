@@ -1,0 +1,242 @@
+// Controls use display units. Keep these defaults in sync with the reset button.
+const groups = {
+  Motion: [
+    [
+      "strength",
+      "Drive strength",
+      35,
+      160,
+      100,
+      "%",
+      "How strongly each joint pulls toward its target, up to its torque limit.",
+    ],
+    [
+      "damping",
+      "Damping",
+      50,
+      180,
+      100,
+      "%",
+      "Resists joint speed. Increase to reduce bounce. This does not change joint limits.",
+    ],
+    [
+      "filter",
+      "Input smoothing",
+      0,
+      320,
+      70,
+      " ms",
+      "Smooths landmark jitter before physics. Longer times add delay.",
+    ],
+  ],
+  Feet: [
+    [
+      "plant",
+      "Foot lock",
+      0,
+      100,
+      82,
+      "%",
+      "Holds a slow foot near its landing point. Reduce for shuffles. Applies to video and camera.",
+    ],
+    [
+      "ground",
+      "Contact height",
+      1,
+      10,
+      4,
+      " cm",
+      "How close to the floor a slow ankle must be to plant. Raise for noisy tracking.",
+    ],
+    [
+      "release",
+      "Step release",
+      3,
+      24,
+      12,
+      " cm",
+      "How far a planted foot can drift before the lock lets go. Lower for fast steps.",
+    ],
+    [
+      "footTurn",
+      "Foot rotation",
+      0,
+      100,
+      65,
+      "%",
+      "Blends from facing with the pelvis to following the heel and toe. Planted soles stay flat.",
+    ],
+  ],
+  Hands: [
+    [
+      "gesture",
+      "Gesture influence",
+      0,
+      100,
+      78,
+      "%",
+      "Blends estimated finger curl into the resting hand. Weak detections fade toward a relaxed pose.",
+    ],
+    [
+      "relax",
+      "Resting curl",
+      0,
+      100,
+      28,
+      "%",
+      "Base finger bend when the hand is hidden. Raise for a looser fist, lower for open fingers.",
+    ],
+    [
+      "fan",
+      "Finger spread",
+      0,
+      100,
+      40,
+      "%",
+      "Separates open fingers. Spread decreases automatically as fingers close.",
+    ],
+    [
+      "wrist",
+      "Wrist follow",
+      0,
+      100,
+      60,
+      "%",
+      "How closely palm direction follows the source relative to the forearm. Limited to avoid wrist flips.",
+    ],
+  ],
+  Shoulders: [
+    [
+      "reach",
+      "Arm elevation",
+      95,
+      178,
+      160,
+      "°",
+      "Upper target for the arm measured from hanging down. Lower it if the hand reaches too far overhead.",
+    ],
+    [
+      "shrug",
+      "Collarbone lift",
+      0,
+      25,
+      17,
+      "°",
+      "Maximum collarbone tilt during a high reach. Increase to share more of the lift with the shoulder girdle.",
+    ],
+    [
+      "guard",
+      "Twist protection",
+      0,
+      100,
+      85,
+      "%",
+      "Narrows upper arm twist and steers the elbow forward near overhead poses, where tracking is ambiguous.",
+    ],
+  ],
+};
+export const settings = Object.fromEntries(
+  Object.values(groups)
+    .flat()
+    .map(([key, , , , value]) => [key, value]),
+);
+export function initControls() {
+  const $ = (id) => document.getElementById(id);
+  const tabs = $("controlTabs"),
+    controls = $("sliders");
+  const tip = $("tip");
+  function help(el, text) {
+    const show = () => {
+      tip.textContent = text;
+      tip.hidden = false;
+      const r = el.getBoundingClientRect();
+      tip.style.left =
+        Math.max(8, Math.min(innerWidth - tip.offsetWidth - 10, r.left)) + "px";
+      tip.style.top =
+        (r.top > tip.offsetHeight + 12
+          ? r.top - tip.offsetHeight - 7
+          : r.bottom + 7) + "px";
+    };
+    const hide = () => (tip.hidden = true);
+    el.addEventListener("mouseenter", show);
+    el.addEventListener("mouseleave", hide);
+    el.addEventListener("focus", show);
+    el.addEventListener("blur", hide);
+    el.tabIndex = 0;
+  }
+  document.addEventListener("scroll", () => (tip.hidden = true), true);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") tip.hidden = true;
+  });
+  for (const [name, items] of Object.entries(groups)) {
+    const b = document.createElement("button"),
+      panel = document.createElement("div");
+    b.textContent = name;
+    tabs.append(b);
+    controls.append(panel);
+    panel.hidden = true;
+    b.onclick = () => {
+      tip.hidden = true;
+      for (const el of tabs.children) {
+        el.classList.toggle("on", el === b);
+        el.setAttribute("aria-pressed", el === b);
+      }
+      for (const el of controls.children) el.hidden = el !== panel;
+      $("feedback").dataset.group = name;
+    };
+    for (const [key, title, min, max, value, unit, desc] of items) {
+      const label = document.createElement("label"),
+        input = document.createElement("input");
+      label.htmlFor = key;
+      label.innerHTML = "<span>" + title + "</span><output></output>";
+      help(label, desc);
+      input.type = "range";
+      input.min = min;
+      input.max = max;
+      input.defaultValue = value;
+      input.id = key;
+      input.setAttribute("aria-label", title);
+      input.setAttribute("aria-description", desc);
+      input.oninput = () => {
+        settings[key] = +input.value;
+        label.lastChild.textContent = input.value + unit;
+        input.style.setProperty(
+          "--at",
+          ((input.value - min) / (max - min)) * 100 + "%",
+        );
+      };
+      panel.append(label, input);
+      input.oninput();
+    }
+  }
+  tabs.firstChild.click();
+  $("defaults").onclick = () =>
+    controls.querySelectorAll("input").forEach((el) => {
+      el.value = el.defaultValue;
+      el.oninput();
+    });
+  help(
+    $("travel").parentElement,
+    "Move across the floor from the first reliable pose. Turn off to stay in place. Camera motion can look like travel.",
+  );
+  help(
+    $("depth").previousElementSibling,
+    "Scales forward and backward travel inferred from body size. Set to zero for lateral travel only.",
+  );
+  help(
+    $("trails").parentElement,
+    "Compare recent ankle paths in the video and on the floor. Teal is the puppet’s left, purple its right.",
+  );
+  help(
+    $("mirror").parentElement,
+    "Flips the preview and swaps left and right tracking.",
+  );
+  for (const [id, desc] of Object.entries({
+    drive: "Largest commanded joint torque as a fraction of its limit.",
+    contacts:
+      "Contact points between collision shapes on the body. Floor locks are separate.",
+    rate: "Fixed simulation steps per second of simulated time.",
+    fps: "Frames rendered per second, independent of tracking speed.",
+  }))
+    help($(id).parentElement, desc);
+}

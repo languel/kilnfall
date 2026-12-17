@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Kilnfall · Puppet studio</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <svg
+        viewBox="0 0 36 36"
+        width="33"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path d="M1 3h9v30H1zm12 13L23 3h11L22 18l12 15H23L13 20z" /></svg
+      ><strong>Kilnfall</strong><span>/</span>Puppet studio
+      <a
+        href="./NOTICE.txt"
+        style="margin-left: auto; font-size: 12px; color: inherit"
+        >Credits</a
+      >
+      <div class="status" style="margin-left: 16px">
+        <i></i><span id="state">Starting</span>
+      </div>
+    </header>
+    <main>
+      <section id="scene">
+        <div id="canvas"></div>
+        <div class="top">
+          <div>
+            <h1>SOMA</h1>
+            <div class="mono">
+              01 &nbsp; / &nbsp; <span id="stance">Planted stance</span>
+            </div>
+          </div>
+          <div class="tools">
+            <button title="Show skeleton" id="bones" aria-pressed="false">
+              <i data-lucide="bone"></i></button
+            ><button title="Side view" id="side">
+              <i data-lucide="axis-3d"></i></button
+            ><button title="Reset view" id="home">
+              <i data-lucide="scan"></i>
+            </button>
+          </div>
+        </div>
+        <div id="notice" hidden></div>
+        <div class="foot">
+          <button id="play" title="Pause simulation">
+            <i data-lucide="pause"></i></button
+          ><button id="reset" title="Restart motion">
+            <i data-lucide="rotate-ccw"></i></button
+          ><span id="clock">00:00.0</span
+          ><span id="hint">Hold and drag a wrist · Orbit on empty space</span>
+        </div>
+      </section>
+      <aside>
+        <article>
+          <h2>Motion source</h2>
+          <div class="tabs" id="tabs">
+            <button class="on" id="demo">
+              <i data-lucide="activity"></i>Study</button
+            ><button id="camera"><i data-lucide="video"></i>Camera</button
+            ><button id="file"><i data-lucide="file-video"></i>Video</button>
+          </div>
+          <div id="presets"></div>
+          <button id="sample" hidden>
+            <i data-lucide="circle-play"></i>Track sample footage
+          </button>
+          <div id="input" hidden>
+            <div id="monitor">
+              <video playsinline muted loop></video><canvas></canvas>
+            </div>
+            <div class="row">
+              <span
+                title="Tracker processing time, excluding camera capture, simulation and display"
+                id="signal"
+                >Connecting…</span
+              ><button id="stop">Stop input</button>
+            </div>
+            <label
+              >Scene motion<input type="checkbox" id="travel" checked
+            /></label>
+            <div id="travelInfo">
+              <div class="row">
+                <span id="distance">Finding origin…</span
+                ><button
+                  id="zero"
+                  title="Use the current position as the origin"
+                >
+                  Recenter
+                </button>
+              </div>
+              <label for="depth"
+                >Depth scale<output id="depthValue">100%</output></label
+              >
+              <input
+                id="depth"
+                type="range"
+                min="0"
+                max="180"
+                value="100"
+                step="5"
+              />
+            </div>
+            <div class="toggles">
+              <label>Ankle trails<input type="checkbox" id="trails" /></label>
+              <label
+                >Mirror input<input type="checkbox" id="mirror" checked
+              /></label>
+            </div>
+          </div>
+          <input type="file" id="pick" accept="video/*" hidden />
+        </article>
+        <article>
+          <h2>
+            Controller<span class="actions"
+              ><button
+                id="hold"
+                aria-pressed="false"
+                title="Freeze the source while the puppet responds to controls"
+              >
+                Hold pose</button
+              ><button id="defaults" title="Reset all control groups">
+                Reset
+              </button></span
+            >
+          </h2>
+          <div class="tabs" id="controlTabs"></div>
+          <div id="sliders"></div>
+          <div id="feedback"></div>
+          <div id="tip" role="tooltip" hidden></div>
+        </article>
+        <article>
+          <h2>Physics<span class="mono">MuJoCo</span></h2>
+          <div class="row">Peak drive<span id="drive">—</span></div>
+          <canvas
+            id="graph"
+            width="630"
+            height="94"
+            aria-label="Peak torque as a percent of drive limits"
+          ></canvas>
+          <div class="row">Self-contacts<span id="contacts">0</span></div>
+          <div class="row">Physics target<span id="rate">240 Hz</span></div>
+          <div class="row">Display rate<span id="fps">—</span></div>
+        </article>
+      </aside>
+    </main>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>

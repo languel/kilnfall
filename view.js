@@ -1,0 +1,367 @@
+import { trailColors } from "./travel.js";
+import { handRig } from "./hands.js";
+import { footSolver } from "./feet.js";
+import { settings } from "./controls.js";
+import * as T from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { sides, clamp } from "./rig.js";
+const V = T.Vector3,
+  Q = T.Quaternion;
+const down = new V(0, -1, 0);
+export async function stage(host, rig) {
+  const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  host.append(renderer.domElement);
+  const scene = new T.Scene(),
+    cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 50);
+  const orbit = new OrbitControls(cam, renderer.domElement);
+  orbit.enablePan = true;
+  orbit.minZoom = 0.64;
+  orbit.maxZoom = 6;
+  orbit.maxPolarAngle = 1.57;
+  orbit.minPolarAngle = 0.28;
+  function home(side = false) {
+    const center = rig.tracking ? 0.68 : 0;
+    orbit.target.set(0, 1, center);
+    cam.position.set(
+      side ? 5 : rig.tracking ? 2.65 : 1.72,
+      rig.tracking ? 2.45 : 1.82,
+      center + (side ? 0 : 6),
+    );
+    cam.zoom = rig.tracking ? 0.76 : 1;
+    cam.updateProjectionMatrix();
+    orbit.update();
+  }
+  home();
+  new ResizeObserver(() => {
+    const w = host.clientWidth,
+      h = host.clientHeight,
+      half = Math.max(1.215, (1.07 * h) / w);
+    renderer.setSize(w, h);
+    cam.top = half;
+    cam.bottom = -half;
+    cam.right = (half * w) / h;
+    cam.left = -cam.right;
+    cam.updateProjectionMatrix();
+  }).observe(host);
+  const key = new T.DirectionalLight(0xfff5ea, 2.55);
+  key.position.set(-3, 5, 3);
+  const rim = new T.DirectionalLight(0xfff8df, 2.2);
+  rim.position.set(2, 3, -4);
+  scene.add(key, rim, new T.HemisphereLight(0xffffff, 0xc5a79a, 1.62));
+  const grid = new T.GridHelper(12, 48, 0x9a958b, 0xb4b2ad);
+  grid.material.transparent = true;
+  grid.material.opacity = 0.37;
+  scene.add(grid);
+  scene.fog = new T.FogExp2(0xf3f3ee, 0.089);
+  const ring = new T.Mesh(
+    new T.RingGeometry(0.749, 0.753, 144),
+    new T.MeshBasicMaterial({
+      color: 0xadaba4,
+      transparent: true,
+      opacity: 0.84,
+    }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.001;
+  scene.add(ring);
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext("2d"),
+    g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, "#281508");
+  g.addColorStop(1, "#28150800");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const map = new T.CanvasTexture(canvas);
+  let bodyShadow;
+  const shadows = [];
+  for (const [x, z, w, h, o] of [
+    [0, 0, 1.42, 0.87, 0.21],
+    [0.167, 0, 0.205, 0.47, 0.58],
+    [-0.167, 0, 0.205, 0.47, 0.58],
+  ]) {
+    const sh = new T.Mesh(
+      new T.PlaneGeometry(w, h),
+      new T.MeshBasicMaterial({
+        map,
+        transparent: true,
+        depthWrite: false,
+        opacity: o,
+      }),
+    );
+    sh.rotation.x = -Math.PI / 2;
+    sh.position.set(x, 0.003, z);
+    if (x) shadows.push(sh);
+    else bodyShadow = sh;
+    scene.add(sh);
+  }
+  const [m, sk, buf] = await Promise.all(
+    ["soma_body.json", "skeleton.json", "soma_body.bin"].map(async (f) => {
+      const r = await fetch("./" + f);
+      return f.endsWith("bin") ? r.arrayBuffer() : r.json();
+    }),
+  );
+  const geom = new T.BufferGeometry();
+  for (const [attr, a] of Object.entries(m.layout)) {
+    const Type = {
+      uint16: Uint16Array,
+      uint32: Uint32Array,
+      float32: Float32Array,
+    }[a.type];
+    const data = new T.BufferAttribute(
+      new Type(buf, a.offset, a.length),
+      attr === "index" ? 1 : attr === "position" ? 3 : 4,
+    );
+    if (attr === "index") geom.setIndex(data);
+    else geom.setAttribute(attr, data);
+  }
+  geom.computeVertexNormals();
+  const mesh = new T.SkinnedMesh(
+    geom,
+    new T.MeshStandardMaterial({
+      color: 0xeb492c,
+      roughness: 0.59,
+      fog: false,
+    }),
+  );
+  const bones = sk.parents.map(() => new T.Bone());
+  const bind = bones.map((b, i) => new V().fromArray(m.bind[i], 12));
+  // Each bone stores a world-space displacement from the original SOMA bind pose.
+  bones.forEach((b) => mesh.add(b));
+  mesh.bind(new T.Skeleton(bones));
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+  const frame = {},
+    points = bind.map(() => new V()),
+    sources = new Map();
+  for (const [name, id] of Object.entries(rig.bodies))
+    frame[name] = { id, p: new V(), q: new Q() };
+  function drive(idx, name, aim) {
+    const fix = aim
+      ? new Q().setFromUnitVectors(
+          bind[aim].clone().sub(bind[idx]).normalize(),
+          down,
+        )
+      : new Q();
+    sources.set(idx, { f: frame[name], fix, anchor: idx });
+  }
+  drive(0, "pelvis");
+  drive(1, "torso");
+  drive(4, "head");
+  for (const [j, s] of sides.entries()) {
+    const a = j ? 40 : 12,
+      l = j ? 72 : 67;
+    drive(a - 1, s + "clav");
+    drive(a, s + "arm", a + 1);
+    drive(a + 1, s + "fore", a + 2);
+    drive(l, s + "hip");
+    drive(l + 1, s + "knee");
+    drive(l + 2, s + "ankle");
+  }
+  const links = [
+    1, 2, 3, 4, 5, 6, 11, 12, 13, 14, 39, 40, 41, 42, 67, 68, 69, 70, 72, 73,
+    74, 75,
+  ];
+  const overlay = new T.Group();
+  scene.add(overlay);
+  overlay.visible = false;
+  const line = new T.LineSegments(
+    new T.BufferGeometry(),
+    new T.LineBasicMaterial({
+      color: 0x282321,
+      depthTest: false,
+      transparent: true,
+    }),
+  );
+  line.renderOrder = 3;
+  line.frustumCulled = false;
+  const lines = new T.BufferAttribute(new Float32Array(links.length * 6), 3);
+  line.geometry.setAttribute("position", lines);
+  overlay.add(line);
+  const nodes = links.map(() => {
+    const node = new T.Mesh(
+      new T.SphereGeometry(0.018, 12, 8),
+      new T.MeshBasicMaterial({
+        color: 0xfff7cf,
+        transparent: true,
+        depthTest: false,
+      }),
+    );
+    node.renderOrder = 4;
+    overlay.add(node);
+    return node;
+  });
+  const hands = handRig(bind),
+    feet = footSolver();
+  const tracks = trailColors.map((color) => {
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute(
+      "position",
+      new T.BufferAttribute(new Float32Array(3 * 144), 3),
+    );
+    const trail = new T.Line(
+      geometry,
+      new T.LineBasicMaterial({ color, depthTest: false, transparent: true }),
+    );
+    trail.frustumCulled = false;
+    trail.renderOrder = 5;
+    const dot = new T.Mesh(
+      new T.SphereGeometry(0.018, 10, 8),
+      new T.MeshBasicMaterial({ color, depthTest: false, transparent: true }),
+    );
+    dot.renderOrder = 6;
+    scene.add(trail, dot);
+    return { trail, dot, path: [] };
+  });
+  const root = new V();
+  let revision = -1,
+    clock = 0;
+  function draw(pose, elapsed, motion) {
+    const target = new V(motion.x, 0, motion.z);
+    if (revision !== motion.revision) {
+      feet.reset();
+      root.copy(target);
+      revision = motion.revision;
+      tracks.forEach((track) => (track.path.length = 0));
+    }
+    root.lerp(target, 1 - Math.exp(-elapsed / 0.05));
+    if (!motion.held) clock += elapsed;
+    const pos = rig.data.xpos,
+      q = rig.data.xquat;
+    for (const f of Object.values(frame)) {
+      const i = f.id * 4;
+      f.p.fromArray(pos, f.id * 3).add(root);
+      f.q.set(q[i + 1], q[i + 2], q[i + 3], q[i]);
+    }
+    feet.apply(
+      frame,
+      rig.tracking,
+      pose,
+      settings,
+      elapsed,
+      motion.support,
+      motion.depth,
+    );
+    bodyShadow.position.x = frame.pelvis.p.x;
+    bodyShadow.position.z = frame.pelvis.p.z + 0.049;
+    sides.forEach((s, i) => {
+      const ankle = frame[s + "ankle"],
+        shadow = shadows[i];
+      const { trail, dot, path } = tracks[i];
+      trail.visible = dot.visible = motion.trails;
+      if (motion.trails) {
+        dot.position.set(ankle.p.x, 0.012, ankle.p.z);
+        if (!path.length || (!motion.held && elapsed > 0))
+          path.push({ time: clock, p: dot.position.clone() });
+        while (path.length > 144 || clock - path[0].time > 0.85) path.shift();
+        const attr = trail.geometry.attributes.position;
+        path.forEach(({ p }, j) => attr.setXYZ(j, p.x, p.y, p.z));
+        attr.needsUpdate = true;
+        trail.geometry.setDrawRange(0, path.length);
+      } else path.length = 0;
+      const forward = new V(0, 0, 1).applyQuaternion(ankle.q);
+      shadow.position
+        .set(0.01 * (i ? -1 : 1), 0, 0.1)
+        .applyQuaternion(ankle.q)
+        .add(ankle.p);
+      shadow.position.y = 0.003;
+      shadow.rotation.z = Math.atan2(forward.x, forward.z);
+      shadow.material.opacity =
+        0.58 * Math.exp(-Math.max(0, ankle.p.y - 0.072) * 13);
+    });
+    bones.forEach((b, i) => {
+      const src = sources.get(i);
+      if (src) {
+        b.quaternion.copy(src.f.q).multiply(src.fix);
+        b.position
+          .copy(bind[src.anchor])
+          .applyQuaternion(b.quaternion)
+          .negate()
+          .add(src.f.p);
+      } else {
+        const parent = bones[sk.parents[i]];
+        b.position.copy(parent.position);
+        b.quaternion.copy(parent.quaternion);
+        hands(i, b, parent, pose, settings);
+      }
+      points[i].copy(bind[i]).applyQuaternion(b.quaternion).add(b.position);
+    });
+    if (overlay.visible) {
+      links.forEach((idx, i) => {
+        nodes[i].position.copy(points[idx]);
+        points[idx].toArray(lines.array, 6 * i);
+        points[sk.parents[idx]].toArray(lines.array, 6 * i + 3);
+      });
+      lines.needsUpdate = true;
+    }
+    orbit.update();
+    renderer.render(scene, cam);
+  }
+  function drag(onMove, onEnd) {
+    let hit = null;
+    const surface = renderer.domElement,
+      plane = new T.Plane(),
+      ray = new T.Raycaster(),
+      cursor = new V();
+    function pointer(e) {
+      const r = surface.getBoundingClientRect();
+      cursor.set(
+        ((e.clientX - r.left) * 2) / r.width - 1,
+        1 - ((e.clientY - r.top) * 2) / r.height,
+        0,
+      );
+      ray.setFromCamera(cursor, cam);
+    }
+    const nearest = () =>
+      [14, 42].find((i) => ray.ray.distanceToPoint(points[i]) < 0.112);
+    surface.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (e.button !== 0) return;
+        pointer(e);
+        hit = nearest();
+        if (!hit) return;
+        e.stopImmediatePropagation();
+        surface.setPointerCapture(e.pointerId);
+        plane.setFromNormalAndCoplanarPoint(
+          cam.getWorldDirection(new V()),
+          points[hit],
+        );
+      },
+      true,
+    );
+    surface.addEventListener(
+      "pointermove",
+      (e) => {
+        pointer(e);
+        surface.style.cursor = hit
+          ? "grabbing"
+          : nearest()
+            ? "grab"
+            : "default";
+        if (!hit) return;
+        const p = ray.ray.intersectPlane(plane, new V());
+        if (!p) return;
+        const d = p.sub(points[hit - 2]),
+          a = hit === 14 ? 1 : -1;
+        const curl = 2 * Math.acos(clamp(d.length() / 0.559, 0.12, 1));
+        onMove(
+          hit === 14 ? "L" : "R",
+          clamp(
+            (Math.atan2(a * d.x, -d.y) * 180) / Math.PI - curl * 28,
+            4,
+            170,
+          ),
+          (curl * 180) / Math.PI,
+        );
+      },
+      true,
+    );
+    surface.addEventListener("lostpointercapture", () => {
+      if (hit) onEnd();
+      hit = null;
+    });
+  }
+  return { home, draw, overlay, drag, feet };
+}

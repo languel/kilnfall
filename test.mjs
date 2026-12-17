@@ -1,0 +1,116 @@
+import assert from "node:assert/strict";
+import load from "@mujoco/mujoco";
+import { puppet, rest, rad, dt } from "./rig.js";
+import { study, retarget } from "./motion.js";
+const rig = puppet(await load());
+try {
+  let error = 0,
+    drift = 0,
+    contacts = 0;
+  for (const name of ["Reach", "Guard", "Squat", "Rest"]) {
+    for (let i = 0; i < 1200; i++) {
+      rig.target(study(name, i * dt));
+      rig.step();
+      const { qpos, xpos, qfrc_applied, ncon } = rig.data;
+      contacts += ncon;
+      rig.joints.forEach(({ min, max, cap }, j) => {
+        assert.ok(Number.isFinite(qpos[j]));
+        if (cap) {
+          error = Math.max(error, (qpos[j] - max) / rad, (min - qpos[j]) / rad);
+          assert.ok(Math.abs(qfrc_applied[j]) <= cap);
+        }
+      });
+      for (const side of ["L", "R"]) {
+        const a = 3 * rig.bodies[side + "ankle"];
+        drift = Math.max(
+          drift,
+          Math.hypot(xpos[a + 1] - 0.072, xpos[a + 2] + 0.101),
+        );
+      }
+      if (name === "Squat" && i === 272) assert.ok(qpos[rig.index.drop] > 0.23);
+      if (name === "Reach" && i === 272)
+        assert.ok(xpos[3 * rig.bodies.Lhand + 1] > 1.8);
+    }
+  }
+  console.log({
+    degreesPastSoftLimit: error,
+    maxAnchorDriftMm: drift * 1000,
+    contacts,
+  });
+  assert.ok(error < 1);
+  assert.ok(drift < 0.001);
+  assert.ok(contacts > 0);
+  for (const strength of [0.35, 1.6]) {
+    for (const damping of [0.5, 1.8]) {
+      rig.reset();
+      for (let i = 0; i < 2400; i++) {
+        rig.target(
+          study(
+            ["Guard", "Reach", "Squat", "Rest"][Math.floor(i / 150) % 4],
+            i * dt,
+          ),
+        );
+        rig.step(strength, damping);
+        assert.ok(rig.effort <= 1 && rig.data.qpos.every(Number.isFinite));
+      }
+      assert.ok(rig.data.time > 9.99);
+    }
+  }
+  const w = Array.from({ length: 33 }, () => ({
+    x: 0,
+    y: 0,
+    z: 0,
+    visibility: 1,
+  }));
+  for (const [i, x, y] of [
+    [11, 0.2, 0],
+    [12, -0.2, 0],
+    [13, 0.2, -0.2],
+    [15, 0.2, -0.4],
+    [14, -0.2, 0.2],
+    [16, -0.2, 0.4],
+    [23, 0.1, 0.5],
+    [24, -0.1, 0.5],
+  ])
+    Object.assign(w[i], { x, y });
+  assert.ok(retarget(w, false).Llift > 170);
+  assert.equal(retarget(w, false).Llift, retarget(w, true).Rlift);
+  // One hip abducts and one knee bends. The opposite leg must stay
+  // independent, including when the preview is mirrored.
+  rig.setTracking(true);
+  assert.deepEqual([...rig.data.eq_active], [0, 0]);
+  const place = (id, x, y, z = 0) => Object.assign(w[id], { x, y, z });
+  place(25, 0.405, 0.805);
+  place(27, 0.705, 1.105);
+  place(26, -0.1, 0.93);
+  place(28, -0.1, 1.35);
+  const ankle = (side, axis) =>
+    rig.data.xpos[3 * rig.bodies[side + "ankle"] + axis];
+  const settle = (mirrored) => {
+    rig.target(retarget(w, mirrored));
+    for (let i = 0; i < 360; i++) rig.step(1.6, 0.52);
+  };
+  for (const mirror of [false, true]) {
+    settle(mirror);
+    const high = mirror ? "R" : "L",
+      low = mirror ? "L" : "R";
+    assert.ok(ankle("L", 0) - ankle("R", 0) > 0.69);
+    assert.ok(ankle(high, 1) - ankle(low, 1) > 0.16);
+  }
+  place(25, 0.1, 0.5, -0.43);
+  place(27, 0.1, 0.91, -0.43);
+  settle(false);
+  assert.ok(rig.data.qpos[rig.index.Lknee] > 60 * rad);
+  assert.ok(rig.data.qpos[rig.index.Rknee] < 5 * rad);
+  const prev = retarget(w, false);
+  w[27].visibility = 0;
+  assert.ok(retarget(w, false, prev).Lknee < prev.Lknee);
+  rig.setTracking(false);
+  assert.deepEqual([...rig.data.eq_active], [1, 1]);
+  assert.ok(Math.abs(ankle("L", 0) - 0.157) < 1e-5);
+  w[11].visibility = 0;
+  assert.equal(retarget(w, false), null);
+  rig.target(rest);
+} finally {
+  rig.dispose();
+}

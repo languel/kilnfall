@@ -1,0 +1,21 @@
+{
+  "name": "kilnfall-puppet",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5193 --strictPort",
+    "build": "vite build --base=./",
+    "test": "node test.mjs && node constraint-test.mjs",
+    "prepare": "node assets.mjs"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "0.10.22-rc.20250304",
+    "@mujoco/mujoco": "3.17.0",
+    "lucide": "^1.93.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.2",
+    "vite": "^8.4.4"
+  }
+}

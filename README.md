@@ -1,0 +1,57 @@
+# Kilnfall Puppet Studio
+
+[Launch Puppet Studio](https://languel.github.io/kilnfall/) · [CI and deployments](https://github.com/languel/kilnfall/actions)
+
+Drive a SOMA body with a webcam, local video or scripted studies. Use a current browser with WebGL 2. Start with **Track sample footage**, then try **Camera** and allow video access.
+
+## Run locally
+
+Install Node.js 24 and run
+
+```sh
+git clone https://github.com/languel/kilnfall.git
+cd kilnfall
+npm ci
+npm run dev
+```
+
+Open http://127.0.0.1:5193. The install downloads checksummed SOMA and MediaPipe assets. The sample button fetches the original RGB MoCap demo from GitHub and uses a four-second crop in the browser. Camera and local video processing stay on the device.
+
+GitHub Actions tests pull requests and pushes to main, including a Chromium smoke test under /kilnfall/. A passing main build deploys dist to Pages.
+
+## First session
+
+1. Try **Reach**, **Guard**, **Squat** and **Rest**. Drag near either wrist for a temporary frontal arm override. Release to follow the source again. Drag empty space to orbit, right-drag to pan and scroll to zoom. The three viewport buttons show the skeletal landmarks, switch to profile and reset the view.
+2. Pick **Track sample footage** to drive the puppet with the four-second sample. **Video** accepts another local file. The moving line overlay in the small preview shows the detected pose.
+3. Pick **Camera** to request video only. Stand facing the lens with both shoulders and hips visible. Keep both hips, knees and ankles visible for separate leg tracking. The stage label shows how many legs are visible. Mirror swaps anatomical sides and flips the preview. **Stop input** stops the camera and returns to the study. Pausing the simulation alone leaves the camera connected. Frames stay in the browser, with no recording or upload.
+4. Lower smoothing to reduce lag. Lower damping to see overshoot. Increase strength for tighter following. The graph shows the largest absolute commanded joint torque as a fraction of that drive's cap. Self-contacts counts MuJoCo contact points. The tracking time measures frame submission to worker response, excluding sensor, smoothing, dynamics and display latency.
+
+## Comparing scene motion with in-place playback
+
+**Scene motion** defaults on for video and camera. The first reliable torso sets the origin. It resets for each new clip, loop or restart. **Recenter** sets the current estimate to zero. Hold a pose and switch Scene motion off and on for a direct comparison. The grid stays fixed. Zoom out or right-drag to pan for longer moves.
+
+- X is estimated lateral travel, positive to the right in the front view. Z is estimated travel toward the recording camera. Values are approximate metres before foot correction. Mirror flips X. **Depth scale** adjusts the forward estimate. Set it to zero to keep only lateral translation.
+- **Ankle trails** shows about 0.85 seconds of recent motion. Teal follows SOMA’s left ankle and purple follows its right. The preview traces 2D detections and the stage shows floor projections of the solved ankles. Look for a moving trail on the floor while the corresponding foot is planted in the preview. The two projections have different scales.
+- travel.js estimates scale from multiple projected limb and torso lengths. Hip position and scale changes give root translation under a fixed-camera approximation with nominal focal length equal to image height. Panning, zoom, occlusion and foreshortening can mimic movement. Translation is applied after dynamics, before the visual foot solver. In scene mode a slow, low source ankle also steers a bounded translation correction. This is assisted puppetry, without simulated free-body locomotion.
+
+## Dialing in the controller
+
+Hover over a label or focus it with Tab for a short explanation. **Hold pose** freezes the input while the physical controller continues settling, so you can compare different settings on one target. **Release** resumes input. The transport pause button freezes simulation too. **Reset** in the Controller header restores every tuning group.
+
+- **Motion** sets drive strength, damping and input smoothing. Increase damping for oscillation. A steady but awkward pose usually needs a target adjustment.
+- **Shoulders** limits elevation, shares elevation with the collarbone and restricts extreme sweep and twist at high reach. Try the Reach study and hold near the peak. The elevation cap is a target and other limits may reduce it further. These controls approximate shoulder mechanics.
+- **Hands** shows the input used for each hand. Detected means the local hand model found landmarks in a wrist crop. Estimated uses the pose model's wrist, pinky and index. Rest uses finger-specific base bends. Crossed hands or blurred fingers can still be misread. Set gesture influence to zero to tune the resting shape, then blend the source back in. Wrist follow works independently.
+- **Feet** shows locks during camera and file playback. Try zero lock to compare. Increase lock to reduce sliding, increase contact height for noisy floor estimates or reduce step release distance for shuffles. Study feet use the original physical anchors.
+
+## Implementation and bounds
+
+- A fresh browser solver, informed by the [Unstill figure study](https://github.com/languel/unstill). No timeline, saved state, or dependency on Unstill. The 77-joint mesh comes from [Improteca](https://github.com/languel/improteca)’s conversion of NVIDIA MotionBricks SOMA. See [credits](NOTICE.txt). Run `npm run prepare` after editing tracker.js. Public assets and builds stay local. The optional sample is cropped from RGB MoCap's demo. Check asset terms before sharing a build.
+- tracker.js runs MediaPipe in a dedicated worker with one frame in flight. motion.js estimates torso orientation and head angles, solves arm elevation, sweep, roll and elbow flexion, and estimates pelvis yaw, hip flexion, abduction, thigh twist and knee flexion for each side. Heel and toe landmarks guide foot heading and airborne pitch. Partial occlusions, foreshortening, turns beyond the torso range and loss of depth can give wrong poses. The body returns toward rest on sustained torso loss.
+- rig.js builds a MuJoCo model with 24 driven hinges and two supported pelvis slides. Commands pass through smoothing and slew limits. Bias compensation plus proportional and derivative control is torque-limited at each hinge. The pelvis slides have external support. Study mode pins ankle centers with soft equality constraints. Video and Camera disable those constraints. The renderer places the lower ankle at standing height and lets the other foot rise. This assumes at least one supporting leg, so jumps and physical floor friction are not reproduced. feet.js applies a second, visual two-link solve for near-ground feet. Drift, rapid motion or lifting releases an anchor. This does not feed forces back into MuJoCo. Planted feet may still slide, especially at the reach limit. Capsules and a sphere handle selected self-contacts. Skin, fingers and feet have no independent collision response. The engine targets 240 fixed steps per simulated second and caps catch-up after display stalls.
+- view.js maps simulated world transforms onto the SOMA bind pose. hands.js uses estimated palm direction, smoothed per-digit curl and procedural knuckle bends. Facial features follow the head. This prototype has no arbitrary rig importer, muscle model, validated physiological parameters, locomotion or free balance. Mass, gains, joint limits and torque values are design estimates.
+
+## Verification
+
+Run `npm test` for 20 seconds of scripted movement, torque checks, study anchor drift, soft limit overshoot, contact detection, independent leg lifts, mirrored retargeting, mode switching gain stress tests, foot locks and release, finger curl and shoulder constraints. Run `node tuning-check.mjs` with the server and sample available for a controller and tooltip check. With the dev server running and Chrome installed, `node browser.mjs` exercises the controls, video, tracking and a synthetic camera in headless Chrome. It writes local screenshots. `npm run build` creates a local production build for serving at the root of a loopback HTTP server.
+
+With the dev server running, `node travel-check.mjs` checks the scene controls. Run `node sample-track.mjs && node drift.mjs` for the local sliding comparison. The first command records detected sample landmarks in an ignored log. The second replays them through MuJoCo and compares mean horizontal ankle speed while the source ankle has high stillness confidence and the rendered ankle is low. This diagnostic uses the same detection cues as the controller, so it cannot independently validate foot contact or the distance traveled.

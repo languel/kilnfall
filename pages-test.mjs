@@ -1,0 +1,41 @@
+import { chromium, expect } from "@playwright/test";
+import { preview } from "vite";
+const remote = process.env.SITE_URL;
+const server = remote
+  ? null
+  : await preview({ base: "/kilnfall/", preview: { host: "127.0.0.1" } });
+const url = remote || server.resolvedUrls.local[0];
+console.log("Checking", url);
+const browser = await chromium.launch({
+  channel: "chrome",
+  args: ["--enable-unsafe-swiftshader"],
+});
+try {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("response", (r) => {
+    if (r.status() >= 400) errors.push(r.url());
+  });
+  page.on("console", (m) => {
+    if (m.type() === "error") console.log(m.text().slice(0, 220));
+  });
+  await page.goto(url);
+  await expect(page.locator("#state")).toHaveText("Running", {
+    timeout: 30000,
+  });
+  await page.click("#sample");
+  await expect(page.locator("#signal")).toContainText("Tracking", {
+    timeout: 45000,
+  });
+  await expect(page.locator("#stance")).toHaveText("Both legs tracked", {
+    timeout: 15000,
+  });
+  await page.click("#stop");
+  await expect(page.locator("#stance")).toHaveText("Planted stance");
+  console.log("Tracking passed");
+  expect(errors).toEqual([]);
+} finally {
+  await browser.close();
+  await server?.close();
+}

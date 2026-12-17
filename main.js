@@ -1,0 +1,556 @@
+import { travelTracker, trailColors } from "./travel.js";
+import { handTargets } from "./hands.js";
+import { initControls, settings } from "./controls.js";
+import load from "@mujoco/mujoco";
+import wasm from "@mujoco/mujoco/mujoco.wasm?url";
+import {
+  createIcons,
+  Activity,
+  CirclePlay,
+  Video,
+  FileVideo,
+  Pause,
+  Play,
+  RotateCcw,
+  Bone,
+  Axis3d,
+  Scan,
+} from "lucide";
+import { puppet, rest, dt } from "./rig.js";
+import { stage } from "./view.js";
+import { retarget, study } from "./motion.js";
+const $ = (id) => document.getElementById(id);
+const icons = () =>
+  createIcons({
+    icons: {
+      Activity,
+      CirclePlay,
+      Video,
+      FileVideo,
+      Pause,
+      Play,
+      RotateCcw,
+      Bone,
+      Axis3d,
+      Scan,
+    },
+  });
+icons();
+const shapes = {
+  Reach:
+    "M18 14L23 28M18 14L9 17 3 27M18 14L27 11 33 2M23 28L17 44M23 28L34 43",
+  Guard:
+    "M20 14L21 27M20 14L12 23 9 11M20 14L29 19 38 15M21 27L12 33 9 44M21 27L30 32 35 44",
+  Squat: "M24 19L14 31M24 19L40 20M14 31L28 32 24 44H31M14 31L19 34 13 44H19",
+  Rest: "M21 14V28M21 14L14 16 11 29M21 14L28 16 31 29M21 28L16 44M21 28L26 44",
+};
+for (const [name, path] of Object.entries(shapes)) {
+  const b = document.createElement("button");
+  const [x, y] =
+    name === "Squat" ? [28, 12] : name === "Reach" ? [16, 7] : [21, 7];
+  b.innerHTML = `<svg viewBox="0 0 42 48"><circle cx="${x}" cy="${y}" r="4" stroke="none" fill="currentColor"/><path d="${path}"/></svg>${name}`;
+  b.onclick = () => choose(name);
+  $("presets").append(b);
+}
+let preset = "Reach",
+  mode = "demo",
+  t = 0,
+  held = false,
+  paused = false,
+  pose = { ...rest },
+  tracked = { ...rest },
+  manual = null;
+function hold(on) {
+  held = on;
+  $("hold").textContent = on ? "Release" : "Hold pose";
+  $("hold").setAttribute("aria-pressed", on);
+  if (on) video.pause();
+  else if (mode === "camera" && video.srcObject) video.play().catch(() => {});
+  pause(false);
+}
+$("hold").onclick = () => hold(!held);
+function choose(name) {
+  preset = name;
+  t = 0;
+  manual = null;
+  hold(false);
+  for (const el of $("presets").children)
+    el.classList.toggle("on", el.textContent === name);
+}
+initControls();
+function notice(msg = "") {
+  $("notice").hidden = !msg;
+  $("notice").textContent = msg;
+}
+const video = document.querySelector("video"),
+  canvas = document.querySelector("#monitor canvas");
+const travel = travelTracker();
+let revision = 0,
+  epoch = 0,
+  startFile = false,
+  lastOverlay = null;
+function resetTravel() {
+  travel.reset();
+  revision++;
+  epoch++;
+  lastFrame = -1;
+  lastOverlay = null;
+}
+$("travel").onchange = () => {
+  $("travelInfo").hidden = !$("travel").checked;
+  revision++;
+};
+$("zero").onclick = () => {
+  travel.zero();
+  revision++;
+};
+$("depth").oninput = () => {
+  const el = $("depth");
+  $("depthValue").textContent = el.value + "%";
+  el.style.setProperty("--at", (el.value / el.max) * 100 + "%");
+};
+$("depth").oninput();
+$("trails").onchange = () => {
+  if (lastOverlay) drawOverlay(lastOverlay);
+};
+let worker,
+  stream,
+  url,
+  ready = false,
+  busy = false,
+  lastFrame = -1,
+  lastGood = 0,
+  session = 0;
+function pause(on) {
+  paused = on;
+  $("play").innerHTML = '<i data-lucide="' + (on ? "play" : "pause") + '"></i>';
+  icons();
+  $("play").title = on ? "Resume simulation" : "Pause simulation";
+  $("state").textContent = on ? "Paused" : held ? "Holding pose" : "Running";
+  if (mode === "file" && video.src)
+    on || held ? video.pause() : video.play().catch(() => {});
+}
+function stop() {
+  session++;
+  resetTravel();
+  startFile = false;
+  worker?.terminate();
+  worker = null;
+  stream?.getTracks().forEach((tr) => tr.stop());
+  stream = null;
+  video.pause();
+  video.srcObject = null;
+  video.removeAttribute("src");
+  video.load();
+  if (url) URL.revokeObjectURL(url);
+  url = null;
+  ready = busy = false;
+  lastFrame = -1;
+  lastGood = 0;
+  tracked = { ...rest };
+  canvas.width = 1;
+}
+const example =
+  "https://raw.githubusercontent.com/toyxyz/toyxyz_RGBMocap/5aae274434c49b8d85554a9645a1adf967abcef1/docs/samples/motion-capture.mp4";
+let sample = false;
+$("sample").hidden = false;
+$("sample").onclick = () => source("file", example);
+function crop() {
+  const w = video.videoWidth,
+    h = video.videoHeight;
+  return [
+    Math.floor(0.114 * w),
+    Math.floor(0.056 * h),
+    Math.floor(0.218 * w),
+    Math.floor(0.68 * h),
+  ];
+}
+function issue(msg) {
+  source("demo");
+  notice(msg);
+}
+async function source(type, file) {
+  stop();
+  mode = type;
+  sample = file === example;
+  $("monitor").classList.toggle("sample", sample);
+  $("stance").textContent =
+    type === "demo" ? "Planted stance" : "Tracked stance";
+  notice();
+  manual = null;
+  hold(false);
+  for (const el of $("tabs").children)
+    el.classList.toggle("on", el.id === type);
+  $("presets").hidden = type !== "demo";
+  $("input").hidden = type === "demo";
+  $("sample").hidden = type !== "demo" || !example;
+  if (type === "demo") {
+    choose(preset);
+    return;
+  }
+  const id = session;
+  $("signal").textContent = "Connecting…";
+  try {
+    if (type === "camera") {
+      const s = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          width: { ideal: 960 },
+          height: { ideal: 540 },
+          facingMode: "user",
+        },
+      });
+      if (id !== session) {
+        s.getTracks().forEach((tr) => tr.stop());
+        return;
+      }
+      stream = s;
+      video.srcObject = s;
+      s.getVideoTracks()[0].onended = () => {
+        if (id === session) issue("Camera disconnected");
+      };
+    } else {
+      if (sample) {
+        const response = await fetch(example);
+        if (!response.ok)
+          throw new Error("Sample unavailable. Select a local video.");
+        file = await response.blob();
+        if (id !== session) return;
+      }
+      url = URL.createObjectURL(file);
+      video.src = url;
+    }
+    await video.play();
+    if (id !== session) return;
+    // Preserve frame zero while the local models load.
+    if (type === "file") {
+      video.pause();
+      video.currentTime = sample ? 2 : 0;
+      startFile = true;
+    }
+    $("signal").textContent = "Loading tracker…";
+    worker = new Worker("./tracker.js");
+    worker.onerror = () =>
+      issue("Tracker unavailable. Check the local installation.");
+    worker.onmessage = ({ data }) => {
+      if (id !== session) return;
+      if (data.error) {
+        issue(data.error);
+        return;
+      }
+      if (data.ready) {
+        ready = true;
+        return;
+      }
+      busy = false;
+      if (held || data.epoch !== epoch) return;
+      if (startFile && !paused) {
+        startFile = false;
+        video.play().catch(() => {});
+      }
+      lastOverlay = data;
+      const p = data.pose && retarget(data.pose, $("mirror").checked, tracked);
+      if (p) {
+        handTargets(
+          p,
+          data.pose,
+          data.image,
+          data.hands || [],
+          data.aspect,
+          $("mirror").checked,
+        );
+        travel.observe(data.image, data.pose, data.aspect, data.mediaTime);
+        tracked = p;
+        lastGood = performance.now();
+        const visible = [0, 1].filter((i) =>
+          [25, 27].every((j) => data.pose[j + i].visibility > 0.46),
+        ).length;
+        $("stance").textContent = [
+          "Legs out of view",
+          "One leg tracked",
+          "Both legs tracked",
+        ][visible];
+      } else if (performance.now() - lastGood > 500) {
+        tracked = { ...rest };
+        $("stance").textContent = "Waiting for pose";
+      }
+      $("signal").textContent = p
+        ? "Tracking · " + Math.round(lastGood - data.time) + " ms"
+        : "Show shoulders and hips";
+      drawOverlay(data);
+    };
+    worker.postMessage("init");
+  } catch (e) {
+    if (id === session) issue(e.message);
+  }
+}
+function drawOverlay(data) {
+  canvas.width = sample ? crop()[2] : video.videoWidth;
+  canvas.height = sample ? crop()[3] : video.videoHeight;
+  const c = canvas.getContext("2d");
+  if (sample) c.drawImage(video, ...crop(), 0, 0, canvas.width, canvas.height);
+  c.strokeStyle = "#abffdc";
+  c.lineWidth = canvas.width / 240;
+  const point = (i) => [
+    data.image[i].x * canvas.width,
+    data.image[i].y * canvas.height,
+  ];
+  if (data.image)
+    for (const chain of [
+      [15, 13, 11, 12, 14, 16],
+      [11, 23, 24, 12],
+      [23, 25, 27],
+      [24, 26, 28],
+    ]) {
+      for (let j = 1; j < chain.length; j++) {
+        const a = chain[j - 1],
+          b = chain[j];
+        if (Math.min(data.image[a].visibility, data.image[b].visibility) < 0.46)
+          continue;
+        c.beginPath();
+        c.moveTo(...point(a));
+        c.lineTo(...point(b));
+        c.stroke();
+      }
+    }
+
+  if ($("trails").checked) {
+    travel.ankles.forEach((path, i) => {
+      if (!path.length) return;
+      c.strokeStyle = trailColors[$("mirror").checked ? 1 - i : i];
+      c.fillStyle = c.strokeStyle;
+      c.lineWidth = Math.max(canvas.height / 140, 2);
+      c.beginPath();
+      for (const pt of path)
+        c.lineTo(pt.x * canvas.width, pt.y * canvas.height);
+      c.stroke();
+      const pt = path.at(-1);
+      c.beginPath();
+      c.arc(
+        pt.x * canvas.width,
+        pt.y * canvas.height,
+        canvas.height / 100,
+        0,
+        Math.PI * 2,
+      );
+      c.fill();
+    });
+  }
+}
+async function detect(now) {
+  if (!ready || busy || video.readyState < 2 || lastFrame === video.currentTime)
+    return;
+  if (sample && video.currentTime >= 6) {
+    video.currentTime = 2;
+    return;
+  }
+  if (mode === "file" && video.currentTime < lastFrame - 0.05) resetTravel();
+  busy = true;
+  lastFrame = video.currentTime;
+  const mediaTime = lastFrame,
+    frameEpoch = epoch;
+  const id = session;
+  try {
+    const image = sample
+      ? await createImageBitmap(video, ...crop())
+      : await createImageBitmap(video);
+    if (id !== session) {
+      image.close();
+      return;
+    }
+    worker.postMessage({ image, time: now, mediaTime, epoch: frameEpoch }, [
+      image,
+    ]);
+  } catch (e) {
+    if (id === session) issue(e.message);
+  }
+}
+$("mirror").onchange = () => {
+  revision++;
+  $("monitor").classList.toggle("flip", $("mirror").checked);
+  if (lastOverlay) drawOverlay(lastOverlay);
+};
+$("mirror").onchange();
+$("demo").onclick = $("stop").onclick = () => source("demo");
+$("camera").onclick = () => source("camera");
+$("file").onclick = () => $("pick").click();
+$("pick").onchange = (e) => {
+  const file = e.target.files[0];
+  if (file) source("file", file);
+  e.target.value = "";
+};
+window.addEventListener("pagehide", stop);
+async function run() {
+  const rig = puppet(await load({ locateFile: () => wasm }));
+  const view = await stage($("canvas"), rig);
+  view.drag(
+    (s, lift, curl) => {
+      if (paused) return;
+      manual = {
+        ...pose,
+        [s + "lift"]: lift,
+        [s + "curl"]: curl,
+        [s + "roll"]: -74,
+        [s + "sweep"]: 6,
+      };
+    },
+    () => (manual = null),
+  );
+  $("home").onclick = () => view.home();
+  $("side").onclick = () => view.home(true);
+  $("bones").onclick = () => {
+    $("bones").setAttribute(
+      "aria-pressed",
+      (view.overlay.visible = !view.overlay.visible),
+    );
+  };
+  $("play").onclick = () => pause(!paused);
+  $("reset").onclick = () => {
+    resetTravel();
+    rig.reset();
+    view.feet.reset();
+    t = 0;
+    pose = { ...rest };
+    manual = null;
+    if (mode === "file") video.currentTime = sample ? 2 : 0;
+    hold(false);
+  };
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "Space" && !["INPUT", "BUTTON"].includes(e.target.tagName)) {
+      e.preventDefault();
+      pause(!paused);
+    }
+  });
+  const graph = $("graph"),
+    ctx = graph.getContext("2d"),
+    history = new Array(120).fill(0);
+  let prev = performance.now(),
+    carry = 0,
+    frames = 0,
+    start = prev,
+    next = 0,
+    peak = 0;
+  if (mode === "demo") choose(preset);
+  else if (!paused) $("state").textContent = "Running";
+  function tick(now) {
+    const elapsed = Math.min(0.08, (now - prev) / 1000);
+    prev = now;
+    if (!paused) {
+      if (rig.tracking !== (mode !== "demo")) {
+        rig.setTracking(mode !== "demo");
+        view.home();
+        view.feet.reset();
+        pose = { ...rest };
+      }
+      if (!held) detect(now);
+      const command = manual || (mode === "demo" ? study(preset, t) : tracked);
+      carry += elapsed;
+      const k = 1 - Math.exp((-dt * 1000) / Math.max(0.1, +$("filter").value));
+      while (carry >= dt) {
+        for (const n in pose) {
+          const maxStep =
+            (["squat", "turn", "lean", "bend"].includes(n) ? 230 : 620) * dt;
+          pose[n] += Math.max(
+            -maxStep,
+            Math.min(
+              maxStep,
+              (command[n] - pose[n]) *
+                (/finger|swing|across|confidence/.test(n)
+                  ? Math.min(k, 1 - Math.exp(-dt / 0.095))
+                  : k),
+            ),
+          );
+        }
+        rig.target(pose, settings);
+        rig.step($("strength").value / 100, $("damping").value / 100);
+        peak = Math.max(peak, rig.effort);
+        if (!held) t += dt;
+        carry -= dt;
+      }
+      if (now > next) {
+        next = now + 60;
+        $("clock").textContent =
+          String(Math.floor(t / 60)).padStart(2, "0") +
+          ":" +
+          (t % 60).toFixed(1).padStart(4, "0");
+        $("drive").textContent = Math.round(peak * 100) + "%";
+        $("contacts").textContent = rig.data.ncon;
+        history.shift();
+        history.push(peak);
+        peak = 0;
+        ctx.clearRect(0, 0, graph.width, graph.height);
+        ctx.beginPath();
+        history.forEach((h, i) =>
+          ctx.lineTo((i * graph.width) / 119, 90 - h * 86),
+        );
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#df4326";
+        ctx.stroke();
+      }
+    }
+    const enabled = mode !== "demo" && $("travel").checked;
+    const mirror = $("mirror").checked;
+    const motion = enabled
+      ? travel.offset(mirror, +$("depth").value / 100)
+      : { x: 0, z: 0 };
+    motion.support =
+      enabled && lastOverlay && (held || paused || now - lastGood < 500)
+        ? travel.support(mirror, lastOverlay.aspect)
+        : null;
+    motion.depth = +$("depth").value / 100;
+    motion.revision = revision;
+    motion.held = held || paused;
+    motion.trails = mode !== "demo" && $("trails").checked;
+    view.draw(pose, paused ? 0 : elapsed, motion);
+    const readout = travel.calibrated
+      ? "X " + motion.x.toFixed(2) + " · Z " + motion.z.toFixed(2) + " m"
+      : "Finding origin…";
+    if (enabled && $("distance").textContent !== readout)
+      $("distance").textContent = readout;
+    $("zero").disabled = !travel.calibrated;
+    const feedback = $("feedback");
+    const notes = {
+      Feet: rig.tracking
+        ? settings.plant
+          ? ["Left", "Right"]
+              .map(
+                (name, i) =>
+                  name + (view.feet.states[i].locked ? " locked" : " free"),
+              )
+              .join(" · ")
+          : "Foot lock off"
+        : "Studies use fixed feet. Try a video or camera to tune foot lock.",
+      Shoulders: "Try Reach to check overhead motion.",
+      Hands: rig.tracking
+        ? ["L", "R"]
+            .map(
+              (s, i) =>
+                (i ? "Right" : "Left") +
+                " · " +
+                (tracked[s + "confidence"] > 0.8
+                  ? "detected"
+                  : tracked[s + "confidence"]
+                    ? "estimated"
+                    : "rest"),
+            )
+            .join("   /   ")
+        : "Try Guard for closed hands or Rest for relaxed fingers.",
+    };
+    const note = notes[feedback.dataset.group] || "";
+    if (note !== feedback.textContent) feedback.textContent = note;
+    frames++;
+    if (now - start > 800) {
+      $("fps").textContent =
+        Math.round((frames * 1000) / (now - start)) + " fps";
+      frames = 0;
+      start = now;
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+run().catch((e) => {
+  console.error(e);
+  notice(e.message);
+  $("state").textContent = "Error";
+});

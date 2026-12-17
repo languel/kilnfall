@@ -1,0 +1,18 @@
+Kilnfall Puppet Studio
+
+SOMA mesh and skeleton from NVIDIA MotionBricks
+Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES.
+https://github.com/NVlabs/motionbricks
+Assets licensed under CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+Converted to metres, triangulated and reduced to four skin weights per vertex by Improteca.
+https://github.com/languel/improteca
+
+Tracking uses MediaPipe Tasks Vision and the Google Pose and Hand Landmarker models.
+https://github.com/google-ai-edge/mediapipe
+Simulation uses MuJoCo https://github.com/google-deepmind/mujoco
+Rendering uses Three.js https://github.com/mrdoob/three.js
+Icons from Lucide https://lucide.dev/license
+See third-party.txt for bundled software licenses.
+
+The optional video is loaded on request from RGB MoCap's public sample.
+https://github.com/toyxyz/toyxyz_RGBMocap/blob/main/docs/samples/motion-capture.mp4
