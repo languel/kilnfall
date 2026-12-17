@@ -141,3 +141,31 @@ for (const k of ["lift", "roll", "curl", "sweep"]) {
 console.log(
   "Chin approach, mirrored contact, brief occlusion and arm hold passed",
 );
+
+// A seated crop can produce a short burst of convincing phantom ankles.
+{
+  const memory = [];
+  const sample = structuredClone({ ...data, hands: [] });
+  for (let i = 23; i <= 28; i++) {
+    const y = 0.54 + 0.18 * Math.floor((i - 23) / 2);
+    Object.assign(sample.image[i], { y, visibility: 1, x: i % 2 ? 0.6 : 0.4 });
+    Object.assign(sample.pose[i], {
+      y: y - 0.5,
+      visibility: 1,
+      x: i % 2 ? 0.1 : -0.1,
+    });
+  }
+  const track = (time) => solveInput({ ...sample, time }, false, rest, memory);
+  for (const t of [0, 50, 100, 150]) assert.equal(track(t).travel, false);
+  sample.image[27].y = 1.01;
+  assert.equal(track(300).portrait, true);
+  sample.image[27].y = 0.9;
+  for (const t of [400, 500, 600]) track(t);
+  const full = track(650);
+  assert.equal(full.travel, true);
+  sample.image[27].y = sample.image[28].y = 1.1;
+  const seated = track(700);
+  assert.equal(seated.travel, false);
+  assert.equal(seated.p.Lhip, rest.Lhip);
+  assert.equal(seated.p.Rhip, rest.Rhip);
+}

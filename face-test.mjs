@@ -171,7 +171,36 @@ const csv = liveLinkCSV(frames)
   .map((l) => l.split(","));
 assert.equal(csv.length, 122);
 assert.equal(csv[61][0], "00:00:01:00.000");
-assert.ok(csv[61][csv[0].indexOf("EyeBlinkRight")] > 0.6);
+// A single asymmetric frame with no supporting scores must stay paired.
+assert.equal(
+  csv[61][csv[0].indexOf("EyeBlinkRight")],
+  csv[61][csv[0].indexOf("EyeBlinkLeft")],
+);
+const eyesStep = faceFilter();
+const observe = (time, quality = 1, metrics = wink.metrics) =>
+  eyesStep(
+    { face: { scores: eyes }, measurement: { quality, metrics }, time },
+    null,
+    options,
+  ).solved;
+const sync = (f) =>
+  assert.ok(Math.abs(f.eyeBlinkLeft - f.eyeBlinkRight) < 0.01);
+sync(observe(0));
+sync(observe(40));
+observe(80);
+assert.ok(observe(145).eyeBlinkLeft > 0.65);
+assert.ok(eyesStep({ time: 335 }, null, options).solved.eyeBlinkLeft > 0.65);
+const released = eyesStep(
+  { time: 395, image: Array(13).fill({ visibility: 1 }) },
+  null,
+  options,
+).solved;
+sync(released);
+assert.ok(released.eyeBlinkLeft < 0.35);
+sync(observe(400, 0.1));
+sync(observe(550, 0.1));
+sync(observe(700, 1, { ...wink.metrics, lidLeft: 0.36 }));
+
 assert.ok(
   csv
     .slice(1)

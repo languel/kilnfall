@@ -78,7 +78,13 @@ export function handTargets(p, w, found, mirror, history, poseOnly = false) {
       const angles = measureDigits(h, i ? -1 : 1, hand.points);
       const usable = angles.filter((a) => a && a.Trust >= 0.55).length;
       if (usable >= 2) {
-        const next = { ...last, confidence: 1 };
+        const strength = ratio((hand.quality - 0.24) / 0.64);
+        const next = {
+          ...last,
+          confidence: last
+            ? last.confidence + (strength - last.confidence) * 0.4
+            : strength,
+        };
         const coarse = curls(h);
         for (const [k, values] of angles.entries()) {
           const name = "finger" + k;
@@ -95,11 +101,12 @@ export function handTargets(p, w, found, mirror, history, poseOnly = false) {
           set(name, coarse[k]);
           for (const part of ["Base", "Middle", "Tip", "Spread"])
             set(name + part, values[part]);
-          next[name + "Trust"] = 1;
+          set(name + "Trust", values.Trust * strength);
         }
         if (!last || hand.quality >= 0.42 || memory.bestQuality <= 0.7) {
           const across = h[5].clone().sub(h[17]).normalize();
-          for (const k of ["x", "y", "z"]) next["across" + k] = across[k];
+          for (const k of ["x", "y", "z"])
+            next["across" + k] = across[k] * next.confidence;
           palm = h[9].clone().sub(h[0]);
           memory.bestQuality = hand.quality;
           last = memory.digits = next;
@@ -117,6 +124,32 @@ export function handTargets(p, w, found, mirror, history, poseOnly = false) {
       }
     }
     if (poseOnly) last = memory.coarse;
+    // Large, coherent body landmarks can steer a wrist while the
+    // hand model is absent. Never read individual curls from those points.
+    if (
+      !palm &&
+      !poseOnly &&
+      !(last?.confidence > 0.65) &&
+      valid(13, 15, 17, 19)
+    ) {
+      const mid = get(17).add(get(19)).multiplyScalar(0.5).sub(get(15));
+      const fore = get(15).sub(get(13));
+      if (
+        mid.length() > 0.05 &&
+        mid.length() < 0.18 &&
+        fore.angleTo(mid) < 1.25
+      ) {
+        last = { ...last };
+        const axis = fore
+          .clone()
+          .cross(mid)
+          .normalize()
+          .multiplyScalar(Math.min(0.6, fore.angleTo(mid)));
+        for (const k of ["x", "y", "z"])
+          last["swing" + k] = 0.65 * axis[k] + 0.35 * (last["swing" + k] || 0);
+        if (!memory.digits) state = "body";
+      }
+    }
     if (last && palm && valid(13, 15)) {
       const fore = get(15).sub(get(13)).normalize();
       const angle = fore.angleTo(palm);
@@ -148,12 +181,6 @@ export function handRig(bind) {
         .normalize();
     const direction = axis(0, 11),
       thumbSide = axis(21, 6);
-    const normal = direction
-      .clone()
-      .cross(thumbSide)
-      .multiplyScalar(sign)
-      .normalize();
-    const flex = direction.clone().cross(normal).normalize();
     const neutral = new Q().setFromUnitVectors(direction, axis(-1, 0));
     const vector = (p, name) =>
       new V(...["x", "y", "z"].map((a) => p[s + name + a]));
@@ -211,16 +238,21 @@ export function handRig(bind) {
               new Q().setFromAxisAngle(curlAxis, rad * bend * [24, 18, 17][m]),
             );
           } else {
-            const open = (c.fan / 100 - 0.38) * (1 - bend);
-            if (!m)
-              q.multiply(
-                new Q().setFromAxisAngle(
-                  normal,
-                  rad * sign * open * [0, 17, 4, -9, -22][k],
-                ),
-              );
-            const degrees = bend * [60, 79, 43][m] - [6, 9, 4][m];
-            q.multiply(new Q().setFromAxisAngle(flex, rad * degrees));
+            const open = (c.fan / 100) * (1 - bend);
+            // The bind mesh is already curled. Specify absolute joint angles
+            // in the palm frame instead of adding a second bend on top.
+            q.multiply(
+              orient(
+                m,
+                {
+                  Base: rad * bend * 62,
+                  Middle: rad * bend * 86,
+                  Tip: rad * bend * 54,
+                  Spread: rad * open * [0, 17, 4, -9, -22][k],
+                },
+                "",
+              ),
+            );
           }
           const detail = ((c.detail ?? 100) / 100) * mix * p[key + "Trust"];
           if (detail > 0) q.slerp(original.multiply(orient(m, p, key)), detail);

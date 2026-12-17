@@ -22,6 +22,7 @@ export async function stage(host, rig) {
   orbit.maxPolarAngle = 1.57;
   orbit.minPolarAngle = 0.28;
   let portrait = false,
+    upperBody = false,
     focus = "auto";
   function home(side = false) {
     if (focus !== "auto") {
@@ -34,9 +35,9 @@ export async function stage(host, rig) {
       return;
     }
     if (portrait) {
-      orbit.target.set(0, 1.53, -0.03);
+      orbit.target.set(0, upperBody ? 1.29 : 1.53, -0.03);
       cam.position.set(side ? 5 : 0, 1.58, side ? 0 : 5);
-      cam.zoom = 3.85;
+      cam.zoom = upperBody ? 1.8 : 3.85;
       cam.updateProjectionMatrix();
       orbit.update();
       return;
@@ -268,6 +269,7 @@ export async function stage(host, rig) {
   function draw(pose, elapsed, motion) {
     if (portrait !== motion.portrait) {
       portrait = motion.portrait;
+      upperBody = motion.upperBody;
       home();
     }
     const lab = motion.lab;

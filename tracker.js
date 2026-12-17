@@ -192,7 +192,11 @@ async function cropHands(img, pose, existing) {
     if (!cropDetector) break;
     ctx.fillStyle = "black";
     ctx.fillRect(0, 0, tile, tile);
+    // Lift shadow detail inside the wrist crop only. Do not alter the
+    // source image, or the pixels used for body and face detection.
+    ctx.filter = img.height <= 400 ? "brightness(1.35) contrast(1.15)" : "none";
     ctx.drawImage(img, x, y, size, size, 0, 0, tile, tile);
+    ctx.filter = "none";
     const result = cropDetector.detect(crops);
     const points = result.landmarks[0]?.map((p) => ({
       x: (x + size * p.x) / w,

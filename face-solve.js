@@ -194,13 +194,30 @@ export function refine(
 // Same filter in live mode and when replaying or exporting a take. Retain
 // the last expression until another observation arrives.
 export function faceFilter() {
-  let previous, lastTime;
+  let previous, lastTime, candidate, lastFace;
   return (data, neutral, options) => {
     const { face, time, measurement } = data;
     if (!face && previous) {
+      candidate = null;
+      // Keep a complete tracking loss frozen. If the shoulders are still
+      // in view, release a stale blink when the face drops out.
+      if (
+        time - lastFace > 180 &&
+        [11, 12].every((i) => data.image?.[i]?.visibility > 0.65)
+      ) {
+        const solved = { ...previous.solved };
+        const decay = Math.exp(-Math.max(0, time - lastTime) / 95);
+        for (const key of ["eyeBlink", "eyeSquint", "eyeWide"]) {
+          const paired =
+            (solved[key + "Left"] + solved[key + "Right"]) * 0.5 * decay;
+          solved[key + "Left"] = solved[key + "Right"] = paired;
+        }
+        previous = { ...previous, solved };
+      }
       lastTime = time;
       return previous;
     }
+    if (face) lastFace = time;
     const base = calibratedFace(face, neutral?.scores)?.scores;
     const raw = orientScores(base, false);
     const solved = refine(
@@ -212,6 +229,40 @@ export function faceFilter() {
     );
     const quality = measurement?.quality ?? 0;
 
+    // Treat the eyes as a pair unless the score difference agrees with
+    // measured aperture on consecutive clear views of the same eye.
+    const m = measurement?.metrics;
+    const delta = raw.eyeBlinkLeft - raw.eyeBlinkRight;
+    const side = Math.sign(delta);
+    const asymmetry = m ? (m.lidRight - m.lidLeft) * side : 0;
+    const credible =
+      quality >= 0.66 &&
+      asymmetry > 0.09 &&
+      Math.abs(delta) > 0.21 &&
+      Math.min(raw.eyeBlinkLeft, raw.eyeBlinkRight) < 0.17;
+    if (!credible) candidate = null;
+    else if (
+      candidate?.side !== side ||
+      time - lastTime > 180 ||
+      time < lastTime ||
+      candidate.epoch !== data.epoch
+    )
+      candidate = { side, start: time, epoch: data.epoch };
+    const independent = candidate
+      ? unit((time - candidate.start - 55) / 65)
+      : 0;
+    const low = Math.min(solved.eyeBlinkLeft, solved.eyeBlinkRight);
+    const shared =
+      unit(low + 0.16 * Math.abs(solved.eyeBlinkLeft - solved.eyeBlinkRight)) *
+      unit((quality + 0.12) / 0.6);
+    for (const prefix of ["eyeBlink", "eyeSquint", "eyeWide"]) {
+      const mean =
+        prefix === "eyeBlink"
+          ? shared
+          : (solved[prefix + "Left"] + solved[prefix + "Right"]) / 2;
+      for (const name of sides)
+        solved[prefix + name] = mix(mean, solved[prefix + name], independent);
+    }
     const dt =
       lastTime === undefined ? 0 : Math.max(0, Math.min(150, time - lastTime));
     lastTime = time;
@@ -224,6 +275,11 @@ export function faceFilter() {
         for (const key of ["raw", "solved"])
           current[key][k] = mix(previous[key][k], current[key][k], alpha);
       }
+    }
+    if (!independent) {
+      // Smoothing must not leave a one-sided blink after confidence drops.
+      solved.eyeBlinkLeft = solved.eyeBlinkRight =
+        (solved.eyeBlinkLeft + solved.eyeBlinkRight) / 2;
     }
     previous = current;
     return current;

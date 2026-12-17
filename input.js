@@ -23,8 +23,37 @@ export function solveInput(
     };
   });
   const ok = (...ids) => ids.every((i) => w?.[i].visibility > 0.46);
-  const hips = ok(23, 24),
+  // Hips are often visible in a seated crop. A guessed knee below
+  // the frame is not evidence of a step, squat or change of root depth.
+  const visibleLeg = [0, 1].map(
+    (i) =>
+      ok(23 + i, 25 + i, 27 + i) &&
+      Math.min(w[25 + i].visibility, w[27 + i].visibility) > 0.62,
+  );
+  const legs = visibleLeg.filter(Boolean).length;
+  // Require bilateral evidence at acquisition. Keep a recent full-body
+  // track through short single-leg occlusions, never through a full crop.
+  const support = (history[0] ??= {});
+  const now = data.time ?? 0;
+  const frame = data.mediaTime == null ? now : data.mediaTime * 1000;
+  if (frame < support.frame) {
+    support.legFrames = 0;
+    delete support.fullAt;
+  }
+  support.frame = frame;
+  if (legs === 2 && ok(23, 24)) {
+    if (!support.legFrames) support.startFrame = frame;
+    support.legFrames = (support.legFrames || 0) + 1;
+    if (support.legFrames >= 3 && frame - support.startFrame >= 200)
+      support.fullAt = now;
+  } else support.legFrames = 0;
+  if (!legs || now < support.fullAt) delete support.fullAt;
+  const hips = ok(23, 24) && legs > 0 && now - support.fullAt < 450,
     shoulders = ok(11, 12);
+  if (w)
+    for (let i = 23; i < w.length; i++) {
+      if (!hips || (i >= 25 && !visibleLeg[(i - 25) % 2])) w[i].visibility = 0;
+    }
   const { found, stats } = w
     ? fuseWrists(data, w, history, estimate)
     : { found: independentHands(data, history), stats: [] };
@@ -44,6 +73,12 @@ export function solveInput(
   }
   if (!p && !face && !handOnly) return null;
   if (!p) p = { ...rest };
+  if (!hips) {
+    for (const side of ["L", "R"])
+      for (const joint of ["hip", "knee", "spread", "twist", "toe", "footYaw"])
+        p[side + joint] = rest[side + joint];
+    p.squat = p.pelvisYaw = 0;
+  }
   const states = handTargets(p, w, found, mirror, history, poseOnly);
   const eyes = face?.points?.slice(1, 3);
   const pixels = eyes
@@ -68,7 +103,7 @@ export function solveInput(
       guideChin(p, (i === 0) !== mirror ? "L" : "R", status.contactWeight);
   }
   armMemory(p, w, mirror, history);
-  const legs = [0, 1].filter((i) => ok(23 + i, 25 + i, 27 + i)).length;
+
   const label = hips
     ? ["Hips tracked", "One leg tracked", "Both legs tracked"][legs]
     : shoulders

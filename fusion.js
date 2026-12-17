@@ -127,6 +127,52 @@ export function independentHands(data, history) {
     confirmHand(found[i], (history[i] ??= {}), data, true),
   );
 }
+// Close-range depth estimates can flatten a raised forearm. Recover its
+// visible projection in shoulder-width units, retaining the measured depth
+// branch and fitting both segments to the rig before solving joint angles.
+function projectArms(w, image, aspect, span) {
+  if (span < 0.085 || Math.min(w[11].visibility, w[12].visibility) < 0.7)
+    return;
+  const frontal =
+    Math.abs(w[11].x - w[12].x) /
+    Math.max(0.001, new V().subVectors(w[11], w[12]).length());
+  const scale = (0.322 * frontal) / span;
+  for (const i of [0, 1]) {
+    const joints = [11 + i, 13 + i, 15 + i];
+    const trust =
+      unit((Math.min(...joints.map((k) => w[k].visibility)) - 0.5) / 0.35) *
+      unit((frontal - 0.63) / 0.28);
+    if (!trust) continue;
+    const [a, b, c] = joints.map((k) => new V().copy(w[k]));
+    const end = a.clone();
+    for (const [j, length] of [0.289, 0.27].entries()) {
+      const start = image[joints[j]],
+        target = image[joints[j + 1]];
+      const dir = (j ? c.clone().sub(b) : b.clone().sub(a)).normalize();
+      const x = ((target.x - start.x) * aspect * scale) / length,
+        y = ((target.y - start.y) * scale) / length;
+      const depth = Math.sqrt(Math.max(0.015, 1 - x * x - y * y));
+      const screen = new V(
+        x,
+        y,
+        clamp(dir.z / 0.25, -1, 1) * depth,
+      ).normalize();
+      end.addScaledVector(
+        dir.lerp(screen, trust * (j ? 0.85 : 0.56)).normalize(),
+        length,
+      );
+      if (j === 1) {
+        // Keep the pose model's palm vector relative to its corrected wrist.
+        for (const k of [17 + i, 19 + i, 21 + i])
+          if (w[k])
+            for (const axis of ["x", "y", "z"])
+              w[k][axis] += end[axis] - c[axis];
+      }
+      Object.assign(w[joints[j + 1]], { x: end.x, y: end.y, z: end.z });
+    }
+  }
+}
+
 export function fuseWrists(data, w, history, estimate = true) {
   const { image, hands = [], aspect, time = 0 } = data;
   const found = associate(image, w, hands, aspect, history, time);
@@ -138,6 +184,7 @@ export function fuseWrists(data, w, history, estimate = true) {
   );
   const stats = [];
   const cropped = Math.min(w[23].visibility, w[24].visibility) <= 0.46;
+  if (cropped) projectArms(w, image, aspect, span);
   for (let i = 0; i < 2; i++) {
     const joint = w[15 + i],
       elbow = w[13 + i];
@@ -296,6 +343,8 @@ export function response(key, ms, confidence, adapt) {
     ? Math.max(28, Math.min(ms, 75))
     : /^face_|blink|jaw|smile|pucker|brow/.test(key)
       ? Math.min(ms, 32)
-      : ms;
+      : /^[LR](lift|sweep|roll|curl)$/.test(key)
+        ? ms * (1 - 0.45 * adapt * unit(confidence))
+        : ms;
   return { uncertainty, ms: base + 160 * uncertainty };
 }

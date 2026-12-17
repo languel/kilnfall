@@ -58,6 +58,11 @@ export function labSession(take) {
     updated = -Infinity;
   const state = {
     active: false,
+    get blinks() {
+      if (!pair) return {};
+      const { eyeBlinkLeft, eyeBlinkRight } = pair.solved;
+      return { eyeBlinkLeft, eyeBlinkRight };
+    },
     get neutral() {
       return neutral?.scores;
     },

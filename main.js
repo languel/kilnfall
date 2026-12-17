@@ -595,8 +595,9 @@ function processFrame(data, display = true) {
     ")   /   Face · " +
     data.faceSource;
   $("neutral").hidden = !data.face && !neutralScores;
-  const input = neutralScores
-    ? { ...data, face: calibratedFace(data.face, neutralScores) }
+  const face = calibratedFace(data.face, neutralScores);
+  const input = face
+    ? { ...data, face: { ...face, scores: { ...face.scores, ...lab.blinks } } }
     : data;
   const result = solveInput(
     input,
@@ -1255,6 +1256,12 @@ async function run() {
     $("portraitControls").hidden = !(close || (lab.active && mode !== "demo"));
     motion.steady = supportedPortrait() || (mode === "demo" && lab.active);
     motion.portrait = close;
+    motion.upperBody =
+      close &&
+      !lab.active &&
+      lastOverlay?.image
+        ?.slice(23, 25)
+        .every((v) => v.visibility > 0.6 && v.y < 1);
     $("hint").hidden = close || $("focus").value !== "auto";
     motion.depth = +$("depth").value / 100;
     motion.revision = revision;
