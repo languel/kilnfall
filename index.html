@@ -80,6 +80,24 @@
                 >Connecting…</span
               ><button id="stop">Stop input</button>
             </div>
+            <div class="features">
+              <label
+                >Hands<select id="handsMode">
+                  <option value="auto">Auto</option>
+                  <option value="full">Full frame</option>
+                  <option value="crop">Wrist crops</option>
+                  <option value="off">Off</option>
+                </select></label
+              >
+              <label
+                >Face<select id="faceMode">
+                  <option value="auto">Auto</option>
+                  <option value="full">Always</option>
+                  <option value="off">Off</option>
+                </select></label
+              >
+            </div>
+            <div id="featuresStatus"></div>
             <label
               >Scene motion<input type="checkbox" id="travel" checked
             /></label>

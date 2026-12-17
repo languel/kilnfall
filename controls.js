@@ -219,6 +219,14 @@ export function initControls() {
     }
   }
   tabs.firstChild.click();
+  help(
+    $("handsMode").parentElement,
+    "Auto searches the whole frame for weak or crossed wrists and crops around small, visible hands. Off keeps only the body model.",
+  );
+  help(
+    $("faceMode").parentElement,
+    "Auto skips tiny faces. Always tries every frame. Off keeps basic head movement from the body model.",
+  );
   $("defaults").onclick = () =>
     controls.querySelectorAll("input").forEach((el) => {
       el.value = el.defaultValue;

@@ -136,6 +136,7 @@ function pause(on) {
 }
 function stop() {
   session++;
+  $("featuresStatus").textContent = "";
   portrait = null;
   switchCount = 0;
   resetTravel();
@@ -255,6 +256,13 @@ async function source(type, file) {
         video.play().catch(() => {});
       }
       lastOverlay = data;
+      $("featuresStatus").textContent =
+        "Hands · " +
+        data.handSource +
+        " (" +
+        data.hands.length +
+        ")   /   Face · " +
+        data.faceSource;
       const solved = solveInput(data, $("mirror").checked, tracked);
       if (solved) {
         if (solved.portrait === portrait) switchCount = 0;
@@ -294,6 +302,20 @@ function drawOverlay(data) {
   canvas.height = sample ? crop()[3] : video.videoHeight;
   const c = canvas.getContext("2d");
   if (sample) c.drawImage(video, ...crop(), 0, 0, canvas.width, canvas.height);
+  for (const h of data.hands || []) {
+    c.fillStyle = "#53caff";
+    for (const a of h.points) {
+      c.beginPath();
+      c.arc(
+        a.x * canvas.width,
+        a.y * canvas.height,
+        canvas.height * 0.004,
+        0,
+        Math.PI * 2,
+      );
+      c.fill();
+    }
+  }
   if (data.face) {
     c.fillStyle = "#ffe48d";
     for (const a of data.face.points) {
@@ -377,9 +399,17 @@ async function detect(now) {
       image.close();
       return;
     }
-    worker.postMessage({ image, time: now, mediaTime, epoch: frameEpoch }, [
-      image,
-    ]);
+    worker.postMessage(
+      {
+        image,
+        time: now,
+        mediaTime,
+        epoch: frameEpoch,
+        handsMode: $("handsMode").value,
+        faceMode: $("faceMode").value,
+      },
+      [image],
+    );
   } catch (e) {
     if (id === session) issue(e.message);
   }
