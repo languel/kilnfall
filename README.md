@@ -32,6 +32,14 @@ Camera and Video automatically switch to a portrait view when the hips stay outs
 
 Gold markers and **Face** in the preview indicate face detection. **Motion → Facial expression** scales jaw, smile, brow, eyelid and lip movement independently of head movement. A local MediaPipe worker returns a head transform and named blendshape scores. The SOMA adapter in face.js uses a subset for its jaw and approximate procedural expressions. The sculpted face has no detailed eye or tongue rig. This runs inside the browser and does not connect directly to Zoom or use audio.
 
+## Confidence and tracker selection
+
+In Camera or Video, **Hands → Auto** searches the whole frame when wrists are weak, close or crossed. For small visible hands it uses wrist crops, also retrying them after an empty full-frame search. Try **Full frame** for calls, **Wrist crops** for distant performers and **Off** for pose-only wrists. **Face → Auto** skips small faces, **Always** tries each frame and **Off** uses basic head motion. Off skips inference, but the models still load.
+
+Blue dots mark hand landmarks. Hand contribution reports the fraction of each solved wrist position supplied by a matched hand. Association uses the wrist estimate, elbow reach, recent hand location and handedness. Quality is a heuristic using pixel size, coverage and pose visibility. A hand location can correct the forearm when the shoulder and elbow are reliable. Depth is inferred. Occluded elbows, overlapping hands and mirrored recordings remain difficult.
+
+**Motion → Confidence response** controls extra smoothing, softer drive and increased damping for uncertain channels. Zero restores the fixed response without disabling wrist correction.
+
 ## Comparing scene motion with in-place playback
 
 **Scene motion** defaults on for video and camera. The first reliable torso sets the origin. It resets for each new clip, loop or restart. **Recenter** sets the current estimate to zero. Hold a pose and switch Scene motion off and on for a direct comparison. The grid stays fixed. Zoom out or right-drag to pan for longer moves.

@@ -1,3 +1,4 @@
+import { response } from "./fusion.js";
 import { travelTracker, trailColors } from "./travel.js";
 import { solveInput, portraitAnchor } from "./input.js";
 import { initControls, settings } from "./controls.js";
@@ -92,7 +93,11 @@ let revision = 0,
 const anchor = portraitAnchor();
 let portrait = null,
   switchCount = 0;
+const wristHistory = [];
+let confidence = {};
 function resetTravel() {
+  confidence = {};
+  wristHistory.length = 0;
   anchor.reset();
   travel.reset();
   revision++;
@@ -136,6 +141,7 @@ function pause(on) {
 }
 function stop() {
   session++;
+  $("weights").textContent = "";
   $("featuresStatus").textContent = "";
   portrait = null;
   switchCount = 0;
@@ -263,7 +269,28 @@ async function source(type, file) {
         data.hands.length +
         ")   /   Face · " +
         data.faceSource;
-      const solved = solveInput(data, $("mirror").checked, tracked);
+      const solved = solveInput(
+        data,
+        $("mirror").checked,
+        tracked,
+        wristHistory,
+      );
+      const wrists = solved?.stats || [];
+      $("weights").textContent = wrists.length
+        ? "Hand contribution · " +
+          ["L", "R"]
+            .map(
+              (s, j) =>
+                s +
+                " " +
+                Math.round(
+                  100 * wrists[$("mirror").checked ? 1 - j : j].weight,
+                ) +
+                "%",
+            )
+            .join(" / ")
+        : "";
+      confidence = solved?.confidence || {};
       if (solved) {
         if (solved.portrait === portrait) switchCount = 0;
         else if (portrait === null || ++switchCount >= 6) {
@@ -494,26 +521,27 @@ async function run() {
       if (!held) detect(now);
       const command = manual || (mode === "demo" ? study(preset, t) : tracked);
       carry += elapsed;
-      const k = 1 - Math.exp((-dt * 1000) / Math.max(0.1, +$("filter").value));
+      const uncertainty = {},
+        gains = {};
+      const adapt = manual || mode === "demo" ? 0 : settings.adapt / 100;
+      for (const key in pose) {
+        const r = response(key, settings.filter, confidence[key] ?? 0, adapt);
+        uncertainty[key] = r.uncertainty;
+        gains[key] = 1 - Math.exp((-dt * 1000) / Math.max(0.1, r.ms));
+      }
+      for (const side of ["L", "R"])
+        uncertainty[side + "raise"] = uncertainty[side + "lift"];
       while (carry >= dt) {
         for (const n in pose) {
           const maxStep =
             (["squat", "turn", "lean", "bend"].includes(n) ? 230 : 620) * dt;
           pose[n] += Math.max(
             -maxStep,
-            Math.min(
-              maxStep,
-              (command[n] - pose[n]) *
-                (/finger|swing|across|confidence/.test(n)
-                  ? Math.min(k, 1 - Math.exp(-dt / 0.095))
-                  : /blink|jaw|smile|pucker|brow/.test(n)
-                    ? Math.max(k, 1 - Math.exp(-dt / 0.032))
-                    : k),
-            ),
+            Math.min(maxStep, (command[n] - pose[n]) * gains[n]),
           );
         }
         rig.target(pose, settings);
-        rig.step($("strength").value / 100, $("damping").value / 100);
+        rig.step(settings.strength / 100, settings.damping / 100, uncertainty);
         peak = Math.max(peak, rig.effort);
         if (!held) t += dt;
         carry -= dt;

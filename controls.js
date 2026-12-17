@@ -2,6 +2,15 @@
 const groups = {
   Motion: [
     [
+      "adapt",
+      "Confidence response",
+      0,
+      100,
+      85,
+      "%",
+      "Weak joints get extra smoothing, more damping and softer drive. Set to zero for fixed response. Hand and wrist fusion stays active.",
+    ],
+    [
       "expression",
       "Facial expression",
       0,

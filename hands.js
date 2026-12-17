@@ -37,8 +37,15 @@ export function assignHands(image, hands, aspect) {
   }
   return matches;
 }
-export function handTargets(p, w, image, hands, aspect, mirror) {
-  const found = assignHands(image, hands, aspect);
+export function handTargets(
+  p,
+  w,
+  image,
+  hands,
+  aspect,
+  mirror,
+  found = assignHands(image, hands, aspect),
+) {
   sides.forEach((s, j) => {
     const i = mirror ? 1 - j : j;
     const get = (k) => vec(w[k + i], mirror);
@@ -52,7 +59,7 @@ export function handTargets(p, w, image, hands, aspect, mirror) {
       fingers = curls(h);
       palm = h[9].clone().sub(h[0]);
       across = h[5].clone().sub(h[17]);
-      weight = 1;
+      weight = found[i].quality ?? 1;
     } else if (valid(13, 15, 17, 19)) {
       const length = get(15).distanceTo(get(13));
       palm = get(17).add(get(19)).multiplyScalar(0.5).sub(get(15));

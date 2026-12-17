@@ -1,10 +1,11 @@
+import { fuseWrists, reliability } from "./fusion.js";
 import { rest } from "./rig.js";
 import { retarget } from "./motion.js";
 import { expression } from "./face.js";
 import { handTargets } from "./hands.js";
 
 // World points may be confident even when the joint lies outside the frame.
-export function solveInput(data, mirror, previous) {
+export function solveInput(data, mirror, previous, history = []) {
   const { pose, image, face } = data;
   const w = pose?.map((v, i) => {
     const a = image[i];
@@ -17,11 +18,31 @@ export function solveInput(data, mirror, previous) {
   const ok = (...ids) => ids.every((i) => w?.[i].visibility > 0.46);
   const hips = ok(23, 24),
     shoulders = ok(11, 12);
+  const { found, stats } = w
+    ? fuseWrists(data, w, history)
+    : { found: [], stats: [] };
   let p = w && retarget(w, mirror, previous);
-  if (p) handTargets(p, w, image, data.hands || [], data.aspect, mirror);
+  if (p) handTargets(p, w, image, data.hands || [], data.aspect, mirror, found);
   else if (face) p = { ...rest };
   else return null;
+  const eyes = face?.points?.slice(1, 3);
+  const pixels = eyes
+    ? Math.hypot((eyes[0].x - eyes[1].x) * data.aspect, eyes[0].y - eyes[1].y) *
+      data.height
+    : 0;
+  const quality = eyes
+    ? Math.min(1, Math.max(0.15, (pixels - 6) / 24))
+    : face
+      ? 1
+      : 0;
+  const confidence = reliability(w, quality, mirror, found);
+  const bodyLook = p.look,
+    bodyNod = p.nod;
   expression(p, face, mirror);
+  if (face) {
+    p.look = bodyLook + (p.look - bodyLook) * quality;
+    p.nod = bodyNod + (p.nod - bodyNod) * quality;
+  }
   const legs = [0, 1].filter((i) => ok(23 + i, 25 + i, 27 + i)).length;
   const label = hips
     ? ["Hips tracked", "One leg tracked", "Both legs tracked"][legs]
@@ -30,7 +51,15 @@ export function solveInput(data, mirror, previous) {
       : face
         ? "Face tracked"
         : "Partial pose";
-  return { p, label, portrait: !hips, travel: hips && shoulders };
+  return {
+    p,
+    label,
+    confidence,
+    stats,
+    quality,
+    portrait: !hips,
+    travel: hips && shoulders,
+  };
 }
 
 // With no floor reference use a stable shoulder midpoint, or the eyes if the

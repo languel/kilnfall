@@ -166,7 +166,7 @@ export function puppet(mj) {
   }
   reset();
   let effort = 0;
-  function step(strength = 1, damping = 1) {
+  function step(strength = 1, damping = 1, uncertainty = {}) {
     const q = data.qpos,
       v = data.qvel,
       bias = data.qfrc_bias,
@@ -183,8 +183,15 @@ export function puppet(mj) {
       }
       const torque =
         bias[i] +
-        j.k * strength * (goal[i] - q[i]) -
-        j.b * Math.sqrt(strength) * damping * v[i];
+        j.k *
+          strength *
+          (1 - 0.34 * (uncertainty[j.name] || 0)) *
+          (goal[i] - q[i]) -
+        j.b *
+          Math.sqrt(strength) *
+          damping *
+          (1 + 0.42 * (uncertainty[j.name] || 0)) *
+          v[i];
       f[i] = clamp(torque, -j.cap, j.cap);
       effort = Math.max(effort, Math.abs(f[i]) / j.cap);
     }

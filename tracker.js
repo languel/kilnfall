@@ -6,6 +6,7 @@ let detector,
   handDetector,
   lastHands = [],
   handsAt = -Infinity,
+  fallback = false,
   lastSource = "",
   lastEpoch = -1;
 function describe(hands, j, points, img) {
@@ -181,6 +182,7 @@ self.onmessage = async ({ data }) => {
     }
     const source = handMode(data.handsMode, pose, img);
     if (source !== lastSource || data.epoch !== lastEpoch) {
+      fallback = false;
       lastHands = [];
       handsAt = -Infinity;
       lastSource = source;
@@ -188,11 +190,21 @@ self.onmessage = async ({ data }) => {
     }
     if (handDetector && source !== "off" && data.time - handsAt >= 48) {
       try {
+        fallback = false;
         if (source === "full") {
           const result = handDetector.detectForVideo(img, data.time);
           lastHands = result.landmarks.map((points, j) =>
             describe(result, j, points, img),
           );
+          if (
+            !lastHands.length &&
+            pose &&
+            (!data.handsMode || data.handsMode === "auto") &&
+            Math.max(pose[15].visibility, pose[16].visibility) > 0.44
+          ) {
+            lastHands = trackHands(img, pose, data.time + 1);
+            fallback = true;
+          }
         } else lastHands = pose ? trackHands(img, pose, data.time) : [];
         handsAt = data.time;
       } catch (err) {
@@ -205,9 +217,11 @@ self.onmessage = async ({ data }) => {
       face,
       handSource: !handDetector
         ? "unavailable"
-        : source === "full"
-          ? "full frame"
-          : source,
+        : fallback
+          ? "crop retry"
+          : source === "full"
+            ? "full frame"
+            : source,
       faceSource: !faceDetector
         ? "unavailable"
         : data.faceMode === "off"
