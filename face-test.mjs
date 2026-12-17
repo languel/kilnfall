@@ -133,3 +133,47 @@ assert.ok(
 console.log(
   "Personalized face geometry, coupling, mirroring, dropout and 61-column Live Link payload passed",
 );
+
+// A moving mouth and moving eye midpoint are not torso landmarks.
+const { portraitAnchor } = await import("./input.js");
+const anchor = portraitAnchor();
+const solvePortrait = (
+  time,
+  center,
+  mode = "outline",
+  confidence = 0.92,
+  mirror = false,
+) => {
+  const p = {
+    lean: 4,
+    tilt: 8,
+    turn: 12,
+    look: 5,
+    bend: 3,
+    nod: 8,
+    pelvisYaw: -2,
+  };
+  const frame = {
+    face: {
+      points: [{}, { x: 0.24 + time * 0.00015 }, { x: 0.52 + time * 0.00015 }],
+    },
+    outline: { center, width: 0.3, confidence },
+  };
+  anchor.apply({ p, label: "Face tracked" }, frame, mirror, time, mode);
+  assert.equal(p.look, 15);
+  assert.equal(p.nod, 11);
+  assert.ok(Math.abs(p.tilt + p.lean - 12) < 1e-7);
+  assert.equal(p.turn, 0);
+  return p.lean;
+};
+for (let t = 0; t < 500; t += 30)
+  assert.equal(Math.abs(solvePortrait(t, 0.5 + 0.004 * Math.cos(t))), 0);
+for (let t = 510; t < 1000; t += 30) solvePortrait(t, 0.58);
+const leaned = solvePortrait(1000, 0.58);
+assert.ok(leaned < -2);
+assert.equal(solvePortrait(1040, 0.36, "outline", 0.12), leaned);
+assert.equal(solvePortrait(1090, 0.36, "outline", 0.12, true), -leaned);
+assert.equal(solvePortrait(1130, 0.7, "fixed"), 0);
+console.log(
+  "Portrait dead zone, supported motion, weak outline hold, mirror and fixed torso passed",
+);

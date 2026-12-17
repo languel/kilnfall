@@ -90,25 +90,72 @@ export function solveInput(
   };
 }
 
-// With no floor reference use a stable shoulder midpoint, or the eyes if the
-// shoulders disappear. Calibrate each anchor independently to avoid jumps.
+// In close-ups, keep the spine supported independently of the eyes and jaw.
+// Accept only sustained, bilateral motion. The neck absorbs the remaining
+// rotation so the face keeps the orientation measured by the tracker.
 export function portraitAnchor() {
+  let originEdge,
+    progress = 0,
+    previousTime,
+    candidate = 0,
+    count = 0;
   let kind,
     origin,
     lastFace = -Infinity,
     previousFace;
   return {
     reset() {
+      originEdge = previousTime = undefined;
+      progress = candidate = count = 0;
       kind = origin = previousFace = null;
       lastFace = -Infinity;
     },
-    apply(solved, data, mirror, now) {
+    apply(solved, data, mirror, now, mode = "outline") {
       const { p, label } = solved;
       if (data.face) {
         lastFace = now;
         previousFace = data.face;
       } else if (previousFace && now - lastFace < 150)
         expression(p, previousFace, mirror);
+      if (mode !== "follow") {
+        const edge = data.outline;
+        const elapsed =
+          previousTime === undefined
+            ? 0
+            : Math.max(0, Math.min(100, now - previousTime));
+        previousTime = now;
+        let status = "Torso fixed";
+        if (mode === "outline") {
+          status = "Holding torso";
+          if (data.face && edge?.confidence >= 0.46) {
+            originEdge ??= edge;
+            const scale = edge.width / originEdge.width;
+            const displacement =
+              (edge.center - originEdge.center) / originEdge.width;
+            if (scale > 0.68 && scale < 1.45 && Math.abs(displacement) < 0.64) {
+              const target =
+                Math.sign(displacement) *
+                Math.min(7, Math.max(0, Math.abs(displacement) - 0.055) * 24);
+              count = Math.abs(target - candidate) < 1.25 ? count + 1 : 1;
+              candidate = target;
+              if (count >= 3)
+                progress +=
+                  (target - progress) * (1 - Math.exp(-elapsed / 320));
+              status =
+                "Neck outline · " + Math.round(edge.confidence * 100) + "%";
+            }
+          }
+        }
+        const lean = mode === "fixed" ? 0 : progress * (mirror ? 1 : -1);
+        if (data.face || (previousFace && now - lastFace < 150)) {
+          p.look = Math.max(-60, Math.min(60, p.look + p.turn + p.pelvisYaw));
+          p.nod = Math.max(-28, Math.min(36, p.nod + p.bend));
+          p.tilt = Math.max(-27, Math.min(27, p.tilt + p.lean - lean));
+        }
+        p.turn = p.bend = p.pelvisYaw = 0;
+        p.lean = lean;
+        return status;
+      }
       const shoulders = label === "Shoulders tracked";
       const pair = shoulders
         ? [data.image[11], data.image[12]]

@@ -336,7 +336,19 @@ export async function stage(host, rig) {
     });
     bones.forEach((b, i) => {
       const src = sources.get(i);
-      if (src) {
+      if (motion.steady && i >= 4 && i <= 6) {
+        // Rotate across the two cervical joints and skull base. Preserve
+        // each joint position in its parent's space.
+        const parent = bones[sk.parents[i]];
+        b.quaternion
+          .copy(frame.torso.q)
+          .slerp(frame.head.q, [0.09, 0.32, 1][i - 4]);
+        b.position
+          .copy(bind[i])
+          .applyQuaternion(parent.quaternion)
+          .add(parent.position)
+          .sub(bind[i].clone().applyQuaternion(b.quaternion));
+      } else if (src) {
         b.quaternion.copy(src.f.q).multiply(src.fix);
         b.position
           .copy(bind[src.anchor])
@@ -374,16 +386,18 @@ export async function stage(host, rig) {
     }
     if (focus !== "auto") {
       const target =
-        focus === "upper"
-          ? points[4].clone().add(new V(0, -0.112, 0))
-          : iris?.scene.visible
-            ? iris.target(focus)
-            : focus === "face"
-              ? points[9]
-                  .clone()
-                  .lerp(points[10], 0.5)
-                  .add(new V(0, -0.035, 0))
-              : points[focus === "L" ? 25 : 53];
+        motion.steady && focus === "face"
+          ? bind[4].clone().add(new V(0, 0.157, 0.119))
+          : focus === "upper"
+            ? points[4].clone().add(new V(0, -0.112, 0))
+            : iris?.scene.visible
+              ? iris.target(focus)
+              : focus === "face"
+                ? points[9]
+                    .clone()
+                    .lerp(points[10], 0.5)
+                    .add(new V(0, -0.035, 0))
+                : points[focus === "L" ? 25 : 53];
       cam.position.add(target.clone().sub(orbit.target));
       orbit.target.copy(target);
     }

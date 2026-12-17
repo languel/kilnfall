@@ -170,11 +170,21 @@ export function puppet(mj) {
   }
   reset();
   let effort = 0;
-  function step(strength = 1, damping = 1, uncertainty = {}) {
+  const supports = ["drop", "back", "pelvisYaw", "turn", "lean", "bend"].map(
+    (name) => index[name],
+  );
+  function step(strength = 1, damping = 1, uncertainty = {}, seated = false) {
     const q = data.qpos,
       v = data.qvel,
       bias = data.qfrc_bias,
       f = data.qfrc_applied;
+    // A seated portrait has kinematic torso support. Keep the head and
+    // limbs dynamic without letting their reaction torques sway the trunk.
+    if (seated)
+      for (const i of supports) {
+        q[i] = goal[i];
+        v[i] = 0;
+      }
     effort = 0;
     for (let i = 0; i < joints.length; i++) {
       const j = joints[i];

@@ -68,6 +68,7 @@ export async function loadIris(bind) {
   drive("Hips", 0);
   drive("Spine", 1);
   drive("Neck", 4);
+  drive("Head", 6);
   for (const [j, prefix] of ["Left", "Right"].entries()) {
     const arm = j ? 40 : 12,
       wrist = arm + 2,

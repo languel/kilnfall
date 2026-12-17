@@ -76,7 +76,9 @@ With the dev server running, use `TEST_VIDEO=/path/to/face.mp4 CSV_FILE=/tmp/Kil
 
 ## Calls and cropped cameras
 
-Camera and Video automatically switch to a portrait view when the hips stay outside the frame or lose confidence. The solver uses the shoulders for torso motion, then the face alone if needed. Visible joints keep moving. If the wrist disappears, the solver holds the last reliable hand shape and elbow bend. When the whole arm disappears it retains the last arm target. A sustained full-body view restores travel. Restart to set a new center.
+Camera and Video automatically switch to a portrait view when the hips stay outside the frame or lose confidence. In portrait view the camera stays centered on the neck base. Head rotation is shared across the cervical joints. Visible joints keep moving. If the wrist disappears, the solver holds the last reliable hand shape and elbow bend. When the whole arm disappears it retains the last arm target. A sustained full-body view restores travel. Restart to set a new center.
+
+**Portrait anchor** starts in **Outline** mode. It searches for paired contrast edges below the jaw, marked in gold in the source preview. The percentage reports how consistently the detected edges agree on a center. A dead zone rejects small shifts. Sustained movement can lean the torso by up to seven degrees. If both edges are hard to see, the torso holds its last position. A patterned background, collar, occlusion or camera pan can fool this estimate. **Fixed torso** suppresses torso motion entirely. **Follow** restores the original eye-following camera and pose-based lean. In Puppet studio, full-body tracking resumes when the hips return.
 
 Gold markers and **Face** in the preview indicate face detection. **Motion → Facial expression** scales jaw, smile, brow, eyelid and lip movement independently of head movement. A local MediaPipe worker returns a head transform and named blendshape scores. The simpler SOMA adapter in face.js uses a subset for its jaw and approximate procedural expressions. The sculpted face has no detailed eye or tongue rig. This runs inside the browser and does not connect directly to Zoom or use audio.
 
@@ -119,7 +121,7 @@ Hover over a label or focus it with Tab for a short explanation. **Hold pose** f
 
 ## Verification
 
-With the local server running, `node portrait-check.mjs` captures expression studies and character comparisons. Run `node cut-check.mjs` to compare rendered pixels over the Metropolis cut. Run `node film-check.mjs` to check detection and curve ranges on the four remote clips.
+With the local server running, `node portrait-check.mjs` captures expression studies and character comparisons. Run `CHECK_STILL=1 node anchor-check.mjs` to measure rendered neck jitter during speech. Run `node cut-check.mjs` to compare rendered pixels over the Metropolis cut. Run `node film-check.mjs` to check detection and curve ranges on the four remote clips.
 
 Run `npm test` for 20 seconds of scripted movement, torque checks, study anchor drift, soft limit overshoot, contact detection, independent leg lifts, mirrored retargeting, mode switching gain stress tests, foot locks and release, finger curl and shoulder constraints. Run `node tuning-check.mjs` with the server and sample available for a controller and tooltip check. With the dev server running and Chrome installed, `node browser.mjs` exercises the controls, video, tracking and a synthetic camera in headless Chrome. It writes local screenshots. `npm run build` creates a local production build for serving at the root of a loopback HTTP server.
 

@@ -233,6 +233,20 @@
             >
               Set neutral face
             </button>
+            <div id="portraitControls" hidden>
+              <label
+                class="labSelect"
+                title="Outline follows sustained neck and shoulder movement. Fixed keeps the torso still. Follow uses the original shoulder and head framing."
+              >
+                Portrait anchor
+                <select id="portraitMode">
+                  <option value="outline">Outline</option>
+                  <option value="fixed">Fixed torso</option>
+                  <option value="follow">Follow</option>
+                </select>
+              </label>
+              <div class="labNote" id="portraitSignal"></div>
+            </div>
             <div
               id="weights"
               title="Fraction of each wrist position supplied by the hand tracker, after matching and visibility checks. An asterisk marks an estimated elbow."

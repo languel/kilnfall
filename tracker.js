@@ -9,6 +9,85 @@ let detector,
   fallback = false,
   lastSource = "",
   lastEpoch = -1;
+// Sample paired outside edges below the jaw. Search from the background
+// inward to avoid mistaking a moving mouth or collar opening for the outline.
+let edgeContext;
+function neckOutline(image, face) {
+  if (!face || typeof OffscreenCanvas === "undefined") return null;
+  const mesh = face.mesh,
+    width = 224,
+    height = Math.round((image.height * width) / image.width);
+  const eye = (mesh[99] + mesh[789]) * 0.5 * width;
+  const span = Math.hypot(
+    (mesh[99] - mesh[789]) * width,
+    (mesh[100] - mesh[790]) * height,
+  );
+  const chin = mesh[457] * height;
+  if (span < 14 || chin + span * 0.32 >= height || height > 700) return null;
+  if (!edgeContext || edgeContext.canvas.height !== height) {
+    edgeContext = new OffscreenCanvas(width, height).getContext("2d", {
+      willReadFrequently: true,
+    });
+  }
+  const ctx = edgeContext;
+  if (!ctx) return null;
+  ctx.drawImage(image, 0, 0, width, height);
+  const px = ctx.getImageData(0, 0, width, height).data;
+  const luminance = (x, y) => {
+    const i = (y * width + x) * 4;
+    return (px[i] + 2 * px[i + 1] + px[i + 2]) / 4;
+  };
+  const rows = [];
+  const step = Math.max(1, Math.round(span * 0.04));
+  for (
+    let y = Math.round(chin + 0.06 * span);
+    y < Math.min(height - 1, chin + span * 0.91);
+    y += step
+  ) {
+    const pair = [];
+    for (const sign of [-1, 1]) {
+      let best = 0,
+        edge;
+      for (let i = Math.round(span * 0.43); i < span * 1.75; i++) {
+        const x = Math.round(eye) + sign * i;
+        if (x < 4 || x > width - 5) break;
+        let contrast = 0;
+        for (let j = -1; j <= 1; j++)
+          contrast +=
+            luminance(x - 2 * sign, y + j) - luminance(x + 2 * sign, y + j);
+        contrast /= 3;
+        if (Math.abs(contrast) > Math.abs(best)) {
+          best = contrast;
+          edge = x;
+        }
+      }
+      if (Math.abs(best) > 26) pair.push({ x: edge, c: best });
+    }
+    if (pair.length !== 2 || pair[0].c * pair[1].c < 0) continue;
+    const [left, right] = pair.map((p) => p.x);
+    const center = (left + right) * 0.5;
+    if (Math.abs(center - eye) > 0.48 * span || right - left < span * 0.94)
+      continue;
+    rows.push({ center, left, right, y });
+  }
+  if (rows.length < 5) return null;
+  const median = (values) =>
+    values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
+  const mid = median(rows.map((r) => r.center));
+  const support = rows.filter(
+    (r) => Math.abs(r.center - mid) < Math.max(2, span * 0.09),
+  );
+  if (support.length < 5 || support.length < 0.56 * rows.length) return null;
+  const breadth = median(support.map((r) => r.right - r.left));
+  return {
+    center: mid / width,
+    width: breadth / width,
+    confidence:
+      (Math.min(1, support.length / 10) * support.length) / rows.length,
+    edges: support.map((r) => [r.left / width, r.right / width, r.y / height]),
+  };
+}
+
 function describe(hands, j, points, img) {
   const hand = hands.handedness[j][0];
   const size = Math.hypot(
@@ -278,7 +357,24 @@ self.onmessage = async ({ data }) => {
         console.warn("Hand estimation unavailable", err);
       }
     }
+    let outline = null;
+    if (
+      face &&
+      (data.faceOnly ||
+        !pose ||
+        pose[23].visibility < 0.55 ||
+        pose[24].visibility < 0.55 ||
+        pose[23].y > 1 ||
+        pose[24].y > 1)
+    ) {
+      try {
+        outline = neckOutline(img, face);
+      } catch {
+        edgeContext = null;
+      }
+    }
     postMessage({
+      outline,
       face,
       handSource: !handDetector
         ? "unavailable"

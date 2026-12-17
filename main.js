@@ -147,6 +147,14 @@ let revision = 0,
   startFile = false,
   lastOverlay = null;
 const anchor = portraitAnchor();
+const supportedPortrait = () =>
+  mode !== "demo" &&
+  (portrait || lab.active) &&
+  $("portraitMode").value !== "follow";
+$("portraitMode").onchange = () => {
+  anchor.reset();
+  if (lastOverlay) drawOverlay(lastOverlay);
+};
 let portrait = null,
   switchCount = 0;
 const wristHistory = [];
@@ -528,6 +536,7 @@ async function source(type, file, film = "") {
       if (held || take.playing || data.epoch !== epoch) return;
       if (!acceptFace(data) && data.face) {
         data.face = null;
+        data.outline = null;
         data.faceSource = "checking new face";
       }
       if (paused) {
@@ -597,12 +606,21 @@ function processFrame(data, display = true) {
     }
     if (solved.travel && !portrait)
       travel.observe(data.image, data.pose, data.aspect, data.mediaTime);
-    if (portrait && solved.portrait)
-      anchor.apply(solved, input, $("mirror").checked, data.time);
+    if ((portrait && solved.portrait) || lab.active) {
+      $("portraitSignal").textContent =
+        anchor.apply(
+          solved,
+          input,
+          $("mirror").checked,
+          data.time,
+          $("portraitMode").value,
+        ) ?? "Following pose";
+    }
     tracked = solved.p;
     lastGood = data.time;
     $("stance").textContent = solved.label;
   } else {
+    $("portraitSignal").textContent = "Holding torso";
     $("stance").textContent = "Tracking lost · pose held";
   }
   $("signal").textContent = take.playing
@@ -636,6 +654,18 @@ function drawOverlay(data) {
     c.scale(zoom, zoom);
     c.translate(-box.x * width, -box.y * height);
   } else if (sample) c.drawImage(video, ...crop(), 0, 0, width, height);
+  if (
+    supportedPortrait() &&
+    $("portraitMode").value === "outline" &&
+    data.face &&
+    data.outline
+  ) {
+    c.fillStyle = "#ffd382";
+    const size = Math.max(1.7 / zoom, width * 0.003);
+    for (const [left, right, y] of data.outline.edges)
+      for (const x of [left, right])
+        c.fillRect(x * width - size, y * height - size, 2 * size, 2 * size);
+  }
   if (lab.active && data.face?.mesh) {
     const m = data.face.mesh;
     c.fillStyle = "#a9f7dfca";
@@ -1136,7 +1166,12 @@ async function run() {
           );
         }
         rig.target(pose, settings);
-        rig.step(settings.strength / 100, settings.damping / 100, uncertainty);
+        rig.step(
+          settings.strength / 100,
+          settings.damping / 100,
+          uncertainty,
+          supportedPortrait(),
+        );
         peak = Math.max(peak, rig.effort);
         if (!held) t += dt;
         carry -= dt;
@@ -1163,7 +1198,7 @@ async function run() {
         ctx.stroke();
       }
     }
-    const close = mode !== "demo" && !!portrait;
+    const close = mode !== "demo" && (lab.active || !!portrait);
     const enabled = mode !== "demo" && !close && $("travel").checked;
     $("travelInfo").hidden = !enabled;
     $("travel").disabled = close;
@@ -1181,6 +1216,8 @@ async function run() {
         (take.playing ? lastOverlay.time : now) - lastGood < 500)
         ? travel.support(mirror, lastOverlay.aspect)
         : null;
+    $("portraitControls").hidden = !(close || (lab.active && mode !== "demo"));
+    motion.steady = supportedPortrait() || (mode === "demo" && lab.active);
     motion.portrait = close;
     $("hint").hidden = close || $("focus").value !== "auto";
     motion.depth = +$("depth").value / 100;
