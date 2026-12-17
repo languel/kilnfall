@@ -96,13 +96,15 @@
             <button class="on" id="demo">
               <i data-lucide="activity"></i>Study</button
             ><button id="camera"><i data-lucide="video"></i>Camera</button
-            ><button id="file"><i data-lucide="file-video"></i>Video</button>
+            ><button id="file" title="Open a local video or search Médiathèque">
+              <i data-lucide="file-video"></i>Video
+            </button>
           </div>
           <div id="faceLibrary">
             <label
               class="labSelect"
               title="Track a Médiathèque film locally. Choosing another clip clears the current take."
-              >Médiathèque
+              >Quick studies
               <select id="film">
                 <option value="">Choose a clip</option>
                 <option value="speech">Je vous aime · Lips</option>
@@ -111,8 +113,9 @@
                 <option value="sneeze">Fred Ott · Sneeze</option>
               </select>
             </label>
-            <a id="filmLink" target="_blank" rel="noopener" hidden></a>
           </div>
+          <a id="filmLink" target="_blank" rel="noopener" hidden></a>
+          <span id="localName" hidden></span>
           <div id="presets"></div>
           <div id="archive">
             <label
@@ -393,6 +396,46 @@
         </article>
       </aside>
     </main>
+    <dialog id="videoPicker" aria-labelledby="pickerTitle">
+      <div class="pickerTop">
+        <h2 id="pickerTitle">Video source</h2>
+        <button id="openLocal">
+          <i data-lucide="file-video"></i> Open local file
+        </button>
+        <button id="closePicker" aria-label="Close video picker">×</button>
+      </div>
+      <div class="catalogSearch">
+        <input
+          id="catalogQuery"
+          type="search"
+          aria-label="Search Médiathèque"
+          placeholder="Search Médiathèque by title, creator or #tag"
+          autofocus
+        />
+        <select id="catalogScope" aria-label="Catalog scope">
+          <option value="video">Playable videos</option>
+          <option value="all">Whole catalog</option>
+        </select>
+      </div>
+      <div class="facets" aria-label="Filter by tag">
+        <button data-tag="solo" aria-pressed="false">Solo</button>
+        <button data-tag="face" aria-pressed="false">Face</button>
+        <button data-tag="hands" aria-pressed="false">Hands</button>
+        <button data-tag="body" aria-pressed="false">Body</button>
+        <button data-tag="dance" aria-pressed="false">Dance</button>
+        <button data-tag="sport" aria-pressed="false">Sport</button>
+        <button id="clearCatalog">Reset</button>
+      </div>
+      <div class="catalogInfo">
+        <span id="catalogStatus" role="status"></span>
+        <button id="retryCatalog" hidden>Retry</button>
+      </div>
+      <div id="catalogGrid"></div>
+      <div class="pickerFoot">
+        Choosing a video replaces the current take. Local files stay on this
+        device.
+      </div>
+    </dialog>
     <script type="module" src="/main.js"></script>
   </body>
 </html>

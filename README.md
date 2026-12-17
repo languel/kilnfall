@@ -28,6 +28,10 @@ GitHub Actions tests pull requests and pushes to main, including a Chromium smok
 
 ## Médiathèque references
 
+In either workspace, select **Video** to open a local file or search the live Médiathèque catalog. Try `#solo #hands` or `#body dance`. Words match across titles, dates, creators and descriptions. Tag buttons combine with each other and the search text. **Whole catalog** includes non-video assets with links to their archive pages. Animations use their video versions.
+
+Browsing leaves the current take intact. Selecting a video replaces it. Copy the Kilnfall URL to share the selected archive video and workspace. Local files stay on your device and aren't included in shared links.
+
 **Study → Médiathèque** streams one CMU motion file on demand. Try [Chin rest](https://languel.github.io/mediatheque/site/#/cmu-everyday-chin-rest-13-04), [Coffee mug](https://languel.github.io/mediatheque/site/#/cmu-everyday-coffee-mug-137-26) or [Direct traffic](https://languel.github.io/mediatheque/site/#/cmu-everyday-direct-traffic-13-26). The menu opens an upper-body view. The source link gives the clip and credits.
 
 These studies use shoulder-relative arm paths, approximate head angles and the existing planted lower body. Chin rest loops 12.7–17.7 seconds of CMU 13_04, with a reach correction near the face to account for the puppet’s proportions. The BVH has limited hand data, so the studies use the resting finger controls. Use Camera or Video for actual finger and face detection. Run `node archive-check.mjs` to exercise all three sources.

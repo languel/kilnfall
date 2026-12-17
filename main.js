@@ -1,3 +1,4 @@
+import { base, loadCatalog, videoPicker } from "./library.js";
 import { labSession } from "./face-lab.js";
 import { faceContinuity, measureFace } from "./face-solve.js";
 import { calibratedFace } from "./channels.js";
@@ -357,7 +358,9 @@ function pause(on) {
   if (!take.playing && mode === "file" && video.src)
     on || held ? video.pause() : video.play().catch(() => {});
 }
+let download;
 function stop() {
+  download?.abort();
   seekPending = false;
   sourceView.width = 1;
   drawnTime = -1;
@@ -429,18 +432,29 @@ function issue(msg) {
   source("demo");
   notice(msg);
 }
-async function source(type, file, film = "") {
+let sourceChange = 0;
+async function source(type, file, film = "", entry = null) {
+  sourceChange++;
+  // Keep the original Face Lab presets in face-only mode even from search.
+  if (entry)
+    film = Object.keys(films).find((k) => films[k][0] === entry.id) || "";
   $("film").value = film;
-  $("filmLink").hidden = !film;
-  const root = "https://languel.github.io/mediatheque/";
-  if (film) {
+  $("filmLink").hidden = !film && !entry;
+  $("localName").hidden = !file?.name;
+  $("localName").textContent = file?.name || "";
+
+  if (entry) {
+    file = entry.media;
+    $("filmLink").href = entry.page;
+    $("filmLink").textContent = entry.title + " ↗";
+  } else if (film) {
     const [id, ext, title] = films[film];
-    file = root + "items/" + id + "/media." + ext;
-    $("filmLink").href = root + "#/" + id;
+    file = base + "items/" + id + "/media." + ext;
+    $("filmLink").href = base + "#/" + id;
     $("filmLink").textContent = title + " ↗";
   }
   const locationUrl = new URL(location.href);
-  if (film) locationUrl.searchParams.set("clip", film);
+  if (film || entry) locationUrl.searchParams.set("clip", entry?.id || film);
   else locationUrl.searchParams.delete("clip");
   window.history.replaceState(null, "", locationUrl);
 
@@ -449,7 +463,8 @@ async function source(type, file, film = "") {
   const compare = $("compare");
   compare.querySelector('[value="source"]').disabled = type === "demo";
   if (type === "demo" && compare.value === "source") compare.value = "single";
-  if (film && lab.active && !compare.dataset.chosen) compare.value = "source";
+  if ((film || entry) && lab.active && !compare.dataset.chosen)
+    compare.value = "source";
   if (lab.active) compare.onchange();
   sample = file === example;
   $("monitor").classList.toggle("sample", sample);
@@ -499,10 +514,12 @@ async function source(type, file, film = "") {
         if (id === session) issue("Camera disconnected");
       };
     } else {
-      if (sample || film) {
-        const response = await fetch(file);
+      if (sample || film || entry) {
+        download = new AbortController();
+        $("signal").textContent = "Loading video…";
+        const response = await fetch(file, { signal: download.signal });
         if (!response.ok)
-          throw new Error("Sample unavailable. Select a local video.");
+          throw new Error("Video unavailable. Select a local video.");
         file = await response.blob();
         if (id !== session) return;
       }
@@ -844,10 +861,13 @@ $("mirror").onchange = () => {
 $("mirror").onchange();
 $("demo").onclick = $("stop").onclick = () => source("demo");
 $("camera").onclick = () => source("camera");
-$("file").onclick = () => $("pick").click();
+videoPicker((entry) => source("file", null, "", entry));
 $("pick").onchange = (e) => {
   const file = e.target.files[0];
-  if (file) source("file", file);
+  if (file) {
+    $("videoPicker").close();
+    source("file", file);
+  }
   e.target.value = "";
 };
 window.addEventListener("pagehide", stop);
@@ -1291,9 +1311,18 @@ async function run() {
   requestAnimationFrame(tick);
   if (new URLSearchParams(location.search).get("lab") === "face") {
     await workspace(true);
-    const clip = new URLSearchParams(location.search).get("clip");
-    if (lab.active && Object.hasOwn(films, clip))
-      await source("file", null, clip);
+  }
+  const clip = new URLSearchParams(location.search).get("clip");
+  if (!clip) return;
+  if (Object.hasOwn(films, clip)) return source("file", null, clip);
+  const change = sourceChange;
+  try {
+    const entry = (await loadCatalog()).find((r) => r.id === clip && r.media);
+    if (change !== sourceChange) return;
+    if (entry) await source("file", null, "", entry);
+    else notice("Video not found. Choose another video.");
+  } catch (e) {
+    if (change === sourceChange) notice(e.message);
   }
 }
 run().catch((e) => {

@@ -857,7 +857,6 @@ body:not(.lab-active) #faceLibrary {
   font-size: 12px;
 }
 #filmLink {
-  font-size: 12px;
   color: var(--muted);
 }
 .portrait .top h1,
@@ -918,4 +917,175 @@ body:not(.lab-active) #faceLibrary {
   background: #131619;
   object-fit: contain;
   pointer-events: none;
+}
+
+#filmLink,
+#localName {
+  display: block;
+  margin-top: 8px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+#videoPicker {
+  width: min(880px, 95vw);
+  max-width: 96vw;
+  height: min(735px, 90dvh);
+  background: #fdfdfa;
+  color: inherit;
+  border: none;
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 22px 90px #1115;
+}
+#videoPicker[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+#videoPicker::backdrop {
+  background: #14181dc2;
+}
+.pickerTop,
+.catalogSearch,
+.facets {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.pickerTop h2 {
+  margin: 0 auto 0 0;
+  font-size: 19px;
+}
+#openLocal {
+  background: var(--hot);
+  color: white;
+  font-size: 13px;
+  padding: 10px 13px;
+}
+#openLocal:hover {
+  background: #bb341b;
+}
+#closePicker {
+  font-size: 24px;
+  width: 32px;
+  height: 32px;
+}
+.catalogSearch input,
+.catalogSearch select {
+  font: inherit;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  background: white;
+  color: inherit;
+}
+.catalogSearch input {
+  flex: 1;
+}
+.facets {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.facets button {
+  font-size: 13px;
+  padding: 6px 11px;
+  background: #efefeb;
+  border-radius: 16px;
+}
+.facets button:hover {
+  background: #dedfd9;
+}
+.facets button[aria-pressed="true"] {
+  background: #242622;
+  color: white;
+}
+#clearCatalog {
+  background: transparent;
+  color: var(--muted);
+}
+.catalogInfo,
+.pickerFoot {
+  font-size: 12px;
+  color: var(--muted);
+}
+#retryCatalog {
+  color: var(--hot);
+  padding: 4px;
+}
+#catalogGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(174px, 100%), 1fr));
+  align-content: start;
+  gap: 15px 12px;
+  overflow: auto;
+  flex: 1;
+  padding: 3px;
+  overscroll-behavior: contain;
+}
+#catalogGrid > * {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  justify-content: start;
+  text-decoration: none;
+  color: inherit;
+  gap: 5px;
+  border-radius: 8px;
+  min-width: 0;
+}
+#catalogGrid > *:hover {
+  background: #efefeb;
+  color: var(--hot);
+}
+#catalogGrid div {
+  background: #222;
+  color: #aaa;
+  border-radius: 8px;
+  aspect-ratio: 16/10;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+#catalogGrid img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+#catalogGrid strong {
+  font-size: 13px;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+#catalogGrid small {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.pickerFoot {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 520px) {
+  #videoPicker {
+    padding: 12px;
+  }
+  .pickerTop h2 {
+    font-size: 16px;
+  }
+  #catalogGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .catalogSearch select {
+    font-size: 12px;
+    width: 137px;
+  }
+  .facets button {
+    padding: 6px 8px;
+  }
 }
