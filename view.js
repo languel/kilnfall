@@ -154,6 +154,7 @@ export async function stage(host, rig) {
   mesh.frustumCulled = false;
   scene.add(mesh);
   let iris, human;
+  const humans = new Map();
   async function prepareIris() {
     if (!iris) {
       const { loadIris } = await import("./avatar.js");
@@ -164,13 +165,17 @@ export async function stage(host, rig) {
   }
   async function character(name) {
     if (name === "iris") await prepareIris();
-    if (name === "portrait" && !human) {
+    const detailed = name === "portrait" || name === "female";
+    if (detailed && !humans.has(name)) {
       const { createPortrait } = await import("./portrait.js");
-      human = await createPortrait(mesh);
-      scene.add(human.mesh);
+      const model = await createPortrait(mesh, bind, name === "female");
+      humans.set(name, model);
+      scene.add(model.mesh);
     }
-    if (human) human.mesh.visible = name === "portrait";
-    host.parentElement.classList.toggle("portrait", name === "portrait");
+    if (human) human.mesh.visible = false;
+    human = humans.get(name);
+    if (human) human.mesh.visible = true;
+    host.parentElement.classList.toggle("portrait", detailed);
     if (iris) iris.scene.visible = name === "iris";
     mesh.visible = name === "soma";
   }

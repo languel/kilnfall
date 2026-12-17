@@ -1,3 +1,4 @@
+import { hairBoundary } from "./human-shape.js";
 import * as T from "three";
 
 const unit = (x) => Math.max(0, Math.min(1, x));
@@ -8,7 +9,7 @@ const smooth = (lo, hi, x) => {
 const V = T.Vector3;
 // Root each tapered ribbon in a triangle of the subdivided head. Static
 // scalp fibres follow the skull. Brow and lash roots follow the moving skin.
-export function groom(surface, head) {
+export function groom(surface, head, female) {
   let seed = 311;
   const rand = () => (seed = Math.imul(seed, 16807) >>> 0) / 4294967296;
   const { neutral, position, normal } = surface.attributes;
@@ -38,6 +39,9 @@ export function groom(surface, head) {
         b = vertex(j),
         c = vertex(l);
       if (facial && (a.z < 55 || Math.abs(a.x) > 66)) continue;
+      const shaped = [i, j, l].map((ix) =>
+        new V().fromBufferAttribute(position, ix).multiplyScalar(1000),
+      );
       const area = b.clone().sub(a).cross(c.clone().sub(a)).length() * 0.5;
       const count = Math.floor(area * (facial ? 1.95 : 0.3) + rand());
       for (let m = 0; m < count; m++) {
@@ -48,23 +52,22 @@ export function groom(surface, head) {
           v = 1 - v;
         }
         const p = bary(a, b, c, u, v);
+        const root = bary(...shaped, u, v);
+        const boundary = hairBoundary(p.x, p.y, p.z, female);
         const x = Math.abs(p.x),
           y = p.y - 1600,
           z = p.z,
           sign = Math.sign(p.x);
         let lash = false;
         if (!facial) {
-          const line =
-            111 + 0.13 * x - 24 * smooth(36, 63, x) - 48 * smooth(59, 73, x);
-          const edge = T.MathUtils.lerp(4 + 0.32 * x, line, smooth(-70, 44, z));
-          if (y < edge - 1 + rand() * 6 || (x > 68 && y < 58) || y < 0)
-            continue;
+          if (boundary < rand() * 6 - 1 || (x > 79 && y < 57)) continue;
         } else {
           const arch =
             68 + 6 * Math.sin(unit((x - 15) / 43) * 3.45) - 0.13 * (x - 28);
           const brow =
             Math.abs(y - arch) <
-              (4 - 2.3 * smooth(29, 53, x)) * (0.52 + rand() * 0.61) &&
+              ((female ? 3.05 : 4) - 1.96 * smooth(29, 53, x)) *
+                (0.52 + rand() * 0.61) &&
             x > 12 + rand() * 3 &&
             x < 52 &&
             z > 62;
@@ -85,21 +88,38 @@ export function groom(surface, head) {
           u,
           v,
         ).normalize();
-        const lengthFactor = smooth(68, 136, y);
-        const curl =
-          Math.sin(p.x * 0.19 + p.z * 0.068) +
-          0.55 * Math.cos(0.29 * y - 0.14 * z);
+        const fade = smooth(-1, 26, boundary);
+        const crown = smooth(65, 135, y);
+        const wave =
+          Math.sin(0.118 * p.x + 0.039 * z) +
+          0.61 * Math.cos(y * 0.15 - 0.066 * z);
+        const swept = smooth(25, 95, z) * smooth(66, 107, y);
         const lift =
-          (2.6 + lengthFactor * (10.5 + curl * 2.4)) * (0.62 + rand() * 0.53);
-        const direction = new V(
-          0.93 * lengthFactor + 0.21 * curl,
-          0.25 + 0.42 * lengthFactor + 0.18 * curl,
-          -0.69,
-        );
+          (female
+            ? 4 + 5 * crown + 4 * swept
+            : 1.4 + crown * (11 + wave * 3.2) + swept * 4) *
+          (0.8 + rand() * 0.36) *
+          (0.32 + 0.68 * fade);
+        const direction = female
+          ? new V(
+              -0.012 * p.x + 0.62 * swept + 0.06 * wave,
+              1.62 - y * 0.007,
+              -0.98 - 0.006 * z,
+            )
+          : new V(
+              1.21 * crown + 0.17 * wave,
+              0.15 + 1.1 * swept + 0.1 * wave,
+              -0.7,
+            );
         direction.projectOnPlane(n).normalize();
         const bend = new V().crossVectors(n, direction);
-        const strandLength = (8 + 29 * lengthFactor) * (rand() * 0.43 + 0.72);
-        const width = facial ? 0.048 + rand() * 0.055 : 0.17 + rand() * 0.24;
+        const strandLength =
+          (female ? 17 + crown * 23 : 4 + crown * 32 + swept * 8) *
+          (0.33 + 0.67 * fade) *
+          (0.77 + 0.43 * rand());
+        const width = facial
+          ? 0.045 + rand() * 0.049
+          : (0.19 + rand() * 0.22) * (0.47 + 0.53 * fade);
         const start = points.length / 3;
         const light = 0.52 + rand() * 0.6;
         const variation = rand() - 0.5;
@@ -107,14 +127,14 @@ export function groom(surface, head) {
         let previous;
         for (let step = 0; step <= segments; step++) {
           const t = step / segments;
-          const tip = p.clone();
+          const tip = root.clone();
           if (facial) {
             if (lash)
               tip.add(
                 new V(
                   sign * (1 + variation) * t,
                   1.5 * t * t - 1.2 * t,
-                  t * (3.5 + variation),
+                  t * ((female ? 5.1 : 3.5) + variation),
                 ),
               );
             else
@@ -137,8 +157,8 @@ export function groom(surface, head) {
               .addScaledVector(direction, strandLength * t)
               .addScaledVector(
                 bend,
-                t * (curl * 3 + variation * 3) +
-                  Math.sin(t * 6 + offset) * 0.57,
+                t * (wave * (female ? 1.7 : 2.7) + variation * 1.8) * crown +
+                  Math.sin(t * 6 + offset) * 0.32 * fade,
               );
           }
           const tangent = previous
@@ -172,8 +192,49 @@ export function groom(surface, head) {
             v,
             start: start * 3,
             end: points.length,
-            p,
+            p: root,
           });
+      }
+    }
+    if (female && !facial) {
+      // Wind locks around a knot seated at the back of the crown.
+      const pivot = new V(0, 1733, -72);
+      for (let strand = 0; strand < 3600; strand++) {
+        const a = rand() * Math.PI * 2,
+          phase = rand() * 6.28;
+        const start = points.length / 3;
+        const radius = 22 + 6 * rand() + 2.4 * Math.sin(7 * a);
+        const pigment = 0.5 + rand() * 0.5;
+        let prev;
+        for (let k = 0; k <= 12; k++) {
+          const t = k / 12,
+            phi = 2 * Math.PI * t + phase;
+          const angle = a + 1.9 * t + 0.082 * Math.sin(phi * 2 + phase);
+          const dist = 25 + radius * Math.cos(phi);
+          const point = new V(
+            dist * Math.sin(angle),
+            dist * Math.cos(angle) * 0.91,
+            radius * 1.47 * Math.sin(phi),
+          );
+          point.applyAxisAngle(new V(1, 0, 0), 0.55).add(pivot);
+          const tangent = prev
+            ? point.clone().sub(prev).normalize()
+            : new V(0, 1, 0);
+          for (const side of [-1, 1]) {
+            points.push(
+              (point.x + side * 0.31 * Math.cos(angle)) * 0.001,
+              (point.y - side * 0.31 * Math.sin(angle)) * 0.001,
+              point.z * 0.001,
+            );
+            tangents.push(...tangent.toArray());
+            color.push(pigment * (0.69 + 0.16 * Math.cos(phi)));
+          }
+          if (k) {
+            const q = start + 2 * k;
+            triangles.push(q - 2, q - 1, q, q, q - 1, q + 1);
+          }
+          prev = point;
+        }
       }
     }
     const geometry = new T.BufferGeometry();

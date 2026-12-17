@@ -1,3 +1,4 @@
+import { tailor, fitBody } from "./human-shape.js";
 import { groom } from "./groom.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -9,7 +10,7 @@ const gaussian = (x, y) => Math.exp(-x * x - y * y);
 
 // Subdivide only the head. Split shared edges once, including transition
 // triangles at the neck. Keep neutral coordinates for skin shading.
-function surface(source, ao) {
+function surface(source, ao, bind, female) {
   const { position, skinIndex, skinWeight } = source.attributes;
   const xyz = Array.from(position.array),
     ids = Array.from(skinIndex.array),
@@ -18,7 +19,7 @@ function surface(source, ao) {
     edges = new Map(),
     adjacent = [];
   function edge(i, j) {
-    if (position.getY(i) < 1.515 || position.getY(j) < 1.515) return -1;
+    if (position.getY(i) < 1.413 || position.getY(j) < 1.413) return -1;
     const key = Math.min(i, j) * position.count + Math.max(i, j);
     if (edges.has(key)) return edges.get(key);
     const k = xyz.length / 3;
@@ -57,7 +58,7 @@ function surface(source, ao) {
     for (let j = 0; j < 3; j++) {
       const a = faces[i + j],
         b = faces[i + ((j + 1) % 3)];
-      if (xyz[a * 3 + 1] > 1.52) (adjacent[a] ??= []).push(b);
+      if (xyz[a * 3 + 1] > 1.421) (adjacent[a] ??= []).push(b);
     }
   const neutral = new Float32Array(xyz);
   for (let pass = 0; pass < 3; pass++) {
@@ -70,17 +71,27 @@ function surface(source, ao) {
       }
     });
   }
+  const { points, seam, indices } = tailor(
+    neutral,
+    ids,
+    weights,
+    ao,
+    faces,
+    bind,
+  );
   const g = new T.BufferGeometry();
-  g.setIndex(faces);
+  g.setIndex(indices);
+  g.setAttribute("seam", new T.Float32BufferAttribute(seam, 1));
   g.setAttribute(
     "position",
-    new T.BufferAttribute(neutral.slice(), 3).setUsage(T.DynamicDrawUsage),
+    new T.BufferAttribute(points.slice(), 3).setUsage(T.DynamicDrawUsage),
   );
-  g.setAttribute("neutral", new T.BufferAttribute(neutral, 3));
+  g.setAttribute("neutral", new T.BufferAttribute(points, 3));
   g.setAttribute("ao", new T.Float32BufferAttribute(ao, 1));
   g.setAttribute("skinIndex", new T.Uint16BufferAttribute(ids, 4));
   g.setAttribute("skinWeight", new T.Float32BufferAttribute(weights, 4));
   g.computeVertexNormals();
+  fitBody(g, female);
   return g;
 }
 
@@ -89,6 +100,7 @@ function surface(source, ao) {
 function buildFace(g) {
   const { neutral, position, skinIndex, skinWeight } = g.attributes;
   const groups = [[], []];
+  const base = position.array.slice();
   for (let i = 0; i < neutral.count; i++) {
     const X = neutral.getX(i) * 1000,
       x = Math.abs(X),
@@ -244,9 +256,9 @@ function buildFace(g) {
               glance * 1.65 +
               (upper ? -2.1 : 1.6) * squint);
         dz += close * (upper ? 1.3 : 1.8);
-        arr[i] = (X + dx) * 0.001;
-        arr[i + 1] = (1600 + y + dy) * 0.001;
-        arr[i + 2] = (z + dz) * 0.001;
+        arr[i] = base[i] + dx * 0.001;
+        arr[i + 1] = base[i + 1] + dy * 0.001;
+        arr[i + 2] = base[i + 2] + dz * 0.001;
       }
     }
     position.needsUpdate = true;
@@ -282,14 +294,17 @@ function teeth(lower) {
   g.computeVertexNormals();
   return new T.Mesh(g, portraitMaterial("dental", 0xeee2d3));
 }
-export async function createPortrait(source) {
+export async function createPortrait(source, bind, female) {
   const response = await fetch("./portrait.bin");
   if (!response.ok) throw new Error("SOMA lighting unavailable");
   const g = surface(
     source.geometry,
     Array.from(new Uint8Array(await response.arrayBuffer()), (v) => v / 255),
+    bind,
+    female,
   );
-  const skin = portraitMaterial("skin", 0xc88c70);
+  const skin = portraitMaterial("skin", female ? 0xcc9179 : 0xc88c70);
+  skin.uniforms.feminine.value = female ? 1 : 0;
   const mesh = new T.SkinnedMesh(g, skin);
   mesh.bind(source.skeleton, new T.Matrix4());
   mesh.frustumCulled = false;
@@ -308,7 +323,7 @@ export async function createPortrait(source) {
   const lower = teeth(true);
   head.add(teeth(false), lower);
   const apply = buildFace(g);
-  const groomUpdate = groom(g, head);
+  const groomUpdate = groom(g, head, female);
   function update(bone, pose, settings, amount) {
     const v = (key) => morphWeight(pose, key, settings);
     const { angle, shift, forward } = apply(v, amount);

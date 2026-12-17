@@ -887,12 +887,26 @@ async function run() {
       focus.onchange();
     }
   });
+  const presetPicker = $("humanPreset");
+  if (new URLSearchParams(location.search).get("human") === "female")
+    presetPicker.value = "female";
+  presetPicker.onchange = async () => {
+    $("character").value = presetPicker.value;
+    await $("character").onchange();
+    const url = new URL(location.href);
+    if (presetPicker.value === "female")
+      url.searchParams.set("human", "female");
+    else url.searchParams.delete("human");
+    window.history.replaceState(null, "", url);
+  };
   $("character").onchange = async () => {
     const picker = $("character");
-    picker.disabled = true;
+    picker.disabled = presetPicker.disabled = true;
     notice(picker.value === "iris" ? "Loading Iris…" : "");
     try {
       await view.character(picker.value);
+      if (["portrait", "female"].includes(picker.value))
+        presetPicker.value = picker.value;
       $("expressions").hidden = mode !== "demo" || picker.value === "soma";
       if (picker.value === "soma" && preset === "Expressions") choose("Rest");
       notice();
@@ -902,7 +916,7 @@ async function run() {
       await view.character("soma");
       notice("Could not load character. SOMA is still available.");
     } finally {
-      picker.disabled = false;
+      picker.disabled = presetPicker.disabled = false;
     }
   };
   $("expressions").onclick = () => {
@@ -937,7 +951,7 @@ async function run() {
         group: $("feedback").dataset.group,
         preset,
       };
-      $("character").value = "portrait";
+      $("character").value = presetPicker.value;
       await $("character").onchange();
       if ($("character").value === "soma") {
         $("studioTab").disabled = $("faceTab").disabled = false;
@@ -963,7 +977,9 @@ async function run() {
     } else {
       if (mode === "demo")
         choose(prior.preset === "Archive" ? "Rest" : prior.preset);
-      $("character").value = prior.character;
+      $("character").value = ["portrait", "female"].includes(prior.character)
+        ? presetPicker.value
+        : prior.character;
       await $("character").onchange();
       $("focus").value = prior.focus;
       group(prior.group);

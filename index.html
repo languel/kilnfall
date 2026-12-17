@@ -44,7 +44,8 @@
                 title="SOMA Human adds procedural skin and a full facial rig to SOMA. Iris is the MakeHuman comparison."
               >
                 <option value="soma">SOMA</option>
-                <option value="portrait">SOMA Human</option>
+                <option value="portrait">SOMA Human · Male</option>
+                <option value="female">SOMA Human · Female</option>
                 <option value="iris">Iris</option>
               </select>
             </h1>
@@ -292,6 +293,15 @@
         </article>
         <article id="labPanel" hidden>
           <h2>Face response</h2>
+          <label
+            class="labSelect"
+            title="Switch SOMA Human presets while keeping the same take and camera."
+            >SOMA Human
+            <select id="humanPreset">
+              <option value="portrait">Male</option>
+              <option value="female">Female</option>
+            </select>
+          </label>
           <label
             class="labSelect"
             title="Compare SOMA Human with its direct response, the original SOMA or Iris. Both panes share timing and camera position."

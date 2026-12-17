@@ -51,7 +51,12 @@ try {
   await expect(page.locator("#focus")).toHaveValue("auto");
   console.log("Iris loading, expression preview and return to SOMA passed");
   await page.click("#faceTab");
-  await expect(page.locator("#panes")).toBeVisible();
+  await expect(page.locator("#panes")).toBeVisible({ timeout: 30000 });
+  for (const preset of ["female", "portrait"]) {
+    await page.selectOption("#humanPreset", preset);
+    await expect(page.locator("#humanPreset")).toBeEnabled({ timeout: 30000 });
+    await expect(page.locator("#character")).toHaveValue(preset);
+  }
   await page.selectOption("#compare", "soma");
   await expect(page.locator("#paneLeft")).toContainText("SOMA");
   await page.click("#studioTab");

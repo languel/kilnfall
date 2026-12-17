@@ -41,6 +41,18 @@ try {
     await el("scrub").fill("0.5");
     console.log(await el("faceQuality").innerText());
     await shot("lab-take");
+    const version = await el("scrub").inputValue();
+    await el("humanPreset").selectOption("female");
+    await expect(el("humanPreset")).toBeEnabled({ timeout: 30000 });
+    await expect(el("character")).toHaveValue("female");
+    await expect(el("scrub")).toHaveValue(version);
+    await expect(el("state")).toHaveText("Paused");
+    await page.waitForTimeout(320);
+    await shot("lab-female");
+    await el("humanPreset").selectOption("portrait");
+    await expect(el("character")).toHaveValue("portrait");
+    await expect(el("scrub")).toHaveValue(version);
+    console.log("Both SOMA Human presets kept the paused take at", version);
     for (const name of ["csv", "jsonTake"]) {
       const download = page.waitForEvent("download");
       await el(name).click();

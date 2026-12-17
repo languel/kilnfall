@@ -20,6 +20,8 @@ const common = `
 varying vec3 restP;
 varying vec3 N;
 varying float visibility;
+varying float border;
+varying float scalpDistance;
 `;
 const vertex =
   common +
@@ -29,6 +31,8 @@ const vertex =
 #ifdef USE_SKINNING
  attribute vec3 neutral;
  attribute float ao;
+ attribute float seam;
+ attribute float hairDistance;
 #endif
 void main(){
  #include <beginnormal_vertex>
@@ -42,9 +46,13 @@ void main(){
  #ifdef USE_SKINNING
  restP=neutral*1000.;
  visibility=ao;
+ border=seam;
+ scalpDistance=hairDistance;
  #else
  restP=position;
  visibility=1.;
+ border=0.;
+ scalpDistance=0.;
  #endif
 }
 `;
@@ -53,7 +61,7 @@ const shared =
   `
 uniform sampler2D grain;
 uniform vec3 tone;
-uniform float hair;
+uniform float feminine;
 uniform float power;
 uniform float warmth;
 uniform vec2 gaze;
@@ -79,9 +87,11 @@ void main(){
  float front=smoothstep(40.,72.,z);
  vec2 uv=vec2(p.x+.41*p.z,y-.24*p.z);
  vec3 big=speck(uv*.13);
- vec3 small=speck(uv*.69);
- vec3 fine=speck(uv*3.7);
- vec3 dust=speck(uv*8.);
+ // Cross two projections to keep grain from stretching under the chin.
+ vec2 sideUV=vec2(z-.46*p.x,y+.62*z);
+ vec3 small=(speck(uv*.69)+speck(sideUV*.69))*.5;
+ vec3 fine=(speck(uv*3.7)+speck(sideUV*3.7))*.5;
+ vec3 dust=speck(sideUV*8.);
  float cheek=mask(q,vec2(42.,21.),vec2(25.,18.))*front;
  float nose=mask(q,vec2(0.,14.),vec2(19.,18.))*front;
  float ear=smoothstep(66.,78.,x)*smoothstep(-32.,6.,y)*(1.-smoothstep(56.,80.,y));
@@ -90,22 +100,22 @@ void main(){
  float lipTop=8.4+1.8*exp(-pow(abs(x-6.)*.22,2.));
  float lipWidth=1.-smoothstep(4.,29.,x);
  float lip=(1.-smoothstep(-1.1,1.25,abs(mouthY)-mix(10.4,lipTop,step(0.,mouthY))*lipWidth+.55))*smoothstep(72.,83.,z)*(1.-smoothstep(22.,28.,x));
- float cavity=mask(q,vec2(0.,-19.),vec2(25.,18.))*(1.-smoothstep(72.,85.,z));
+ float cavity=front*mask(q,vec2(0.,-19.),vec2(25.,18.))*(1.-smoothstep(72.,85.,z));
  float lipRidge=speck(vec2(p.x*2.2,y*.21)).x;
  float blush=cheek*.44+nose*.31+ear*.78+eye*.52;
  vec3 skin=tone*vec3(1.+.07*blush,1.-.25*blush,1.-.16*blush);
  skin*=1.+(big.g-.5)*.095+(small.g-.5)*.085+(fine.x-.5)*.075;
  skin*=mix(vec3(1.),vec3(.88,.79,.73),smoothstep(.64,.97,small.r)*.45*front);
- skin=mix(skin,skin*vec3(.84,.54,.62)*(.85+.24*lipRidge),lip);
+ skin=mix(skin,skin*mix(vec3(.84,.54,.62),vec3(.84,.37,.49),feminine)*(.85+.24*lipRidge),lip);
  skin*=1.-.87*cavity;
  float beardShadow=mask(q,vec2(26.,-38.),vec2(34.,23.))*front;
  skin*=1.-beardShadow*vec3(.105,.07,.05);
  float beard=front*(1.-smoothstep(-12.,13.,y-.29*x))*(1.-mask(q,vec2(0.,-20.),vec2(31.,18.)));
- skin=mix(skin,skin*vec3(.57,.65,.72),beard*(.36+.64*smoothstep(.64,.87,fine.b)));
+ skin=mix(skin,skin*vec3(.57,.65,.72),beard*(1.-feminine)*(.36+.64*smoothstep(.64,.87,fine.b)));
  // Brow density and fine, outward-swept fibres.
  float arch=68.+6.*sin(clamp((x-15.)/43.,0.,1.)*3.45)-.13*(x-28.);
  float t=y-arch;
- float bw=4.6-2.5*smoothstep(31.,57.,x);
+ float bw=4.6-.8*feminine-2.5*smoothstep(31.,57.,x);
  float fibers=speck(vec2(x*.58,(t-.30*x)*5.)).r;
  float brows=front*smoothstep(9.,17.,x)*(1.-smoothstep(46.,59.,x))*
  (1.-smoothstep(bw*.22,bw+1.7,abs(t)+1.7*(fibers-.45)));
@@ -113,20 +123,22 @@ void main(){
  skin*=1.-.29*lids;
  float lash=mask(q,vec2(32.,51.4),vec2(13.,1.7))*front;
  skin*=1.-.8*lash;
- // Short cropped hair. The temples recede toward the ears.
- float line=111.+.13*x-24.*smoothstep(36.,63.,x)-48.*smoothstep(59.,73.,x);
- line=mix(1.+.32*x,line,smoothstep(-70.,44.,z));
- float scalp=smoothstep(line-4.,line+6.,y+3.*(small.b-.5)+4.*(fine.r-.5))*(1.-ear)*hair;
+ // Fade the scalp at the shared root boundary around the ears and nape.
+ float fade=mix(1.3,.38,smoothstep(62.,107.,y));
+ float scalp=smoothstep(-6.*fade,14.*fade,scalpDistance+(small.b+fine.r-1.)*4.);
  float strands=speck(vec2(uv.x*4.6,uv.y*1.2)).r;
- skin=mix(skin,vec3(.014,.009,.008)*(.46+strands),scalp*(.97+.03*fine.b));
+ skin=mix(skin,vec3(.019,.011,.008)*(.55+strands),scalp*(.94+.06*fine.b));
  skin=mix(skin,vec3(.028,.015,.011),brows*(.66+.34*fibers));
- // High knit collar and fitted long-sleeved suit.
- float seam=y+102.+8.*smoothstep(-40.,28.,z)-.09*x;
- float suit=(1.-smoothstep(-.25,.25,seam))*(1.-smoothstep(520.,565.,x));
- float rib=.5+.5*cos(atan(p.x,p.z+32.)*167.);
- vec3 knit=vec3(.019,.026,.034)*(.91+.05*rib+.12*fine.r);
- knit*=1.-.36*exp(-abs(seam+8.)*.9);
- knit*=1.+.22*exp(-abs(seam+1.)*.6);
+ // Follow the contoured rib knit at the wrist and base of the neck.
+ float aa=clamp(fwidth(border)*.56,.18,1.7);
+ float suit=1.-smoothstep(-aa,aa,border);
+ float band=smoothstep(-17.7,-16.2,border);
+ float stitch=cos((uv.x+uv.y)*3.8);
+ vec3 knit=mix(vec3(.019,.026,.034),vec3(.023,.042,.059),feminine);
+ knit*=.94+.12*fine.r+band*(.19+.065*stitch);
+ knit*=1.-.42*exp(-abs(border+17.)*.85);
+ knit*=1.+.24*exp(-abs(border+1.)*.8);
+ skin*=1.-.25*exp(-abs(border-.6)*.55);
  skin=mix(skin,knit,suit);
  float pore=.108+.03*nose+.05*scalp;
  vec3 n=normalize(N+vec3(fine.rg-.5,0.)*pore+vec3(dust.rg-.5,0.)*.044);
@@ -187,7 +199,7 @@ export function portraitMaterial(type, tone) {
       tone: { value: new T.Color(tone) },
       power: { value: 1 },
       warmth: { value: 1 },
-      hair: { value: 1 },
+      feminine: { value: 0 },
       grain: { value: noise },
       gaze: { value: new T.Vector2() },
       blink: { value: 0 },
