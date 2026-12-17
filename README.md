@@ -2,7 +2,7 @@
 
 [Launch Puppet Studio](https://languel.github.io/kilnfall/) · [CI and deployments](https://github.com/languel/kilnfall/actions)
 
-Drive a SOMA body with a webcam, local video or scripted studies. Use a current browser with WebGL 2. Start with **Track sample footage**, then try **Camera** and allow video access.
+Drive SOMA or Iris with a webcam, local video or scripted studies. Use a current browser with WebGL 2. Start with **Track sample footage**, then try **Camera** and allow video access.
 
 ## Run locally
 
@@ -33,11 +33,19 @@ GitHub Actions tests pull requests and pushes to main, including a Chromium smok
 3. Change **Estimate elbows**, **Confidence response**, smoothing or joint limits during the loop. Each pass starts from the first pose with fresh physics and tracking history. The tracker selections stay fixed for the take because they change what is captured.
 4. **Clear** discards the take and resumes the source. Stopping or changing input also discards the take.
 
+## Iris and expression tracking
+
+Choose **Iris** from the character menu at the upper left. It loads a textured, clothed MakeHuman avatar on demand (8.7 MiB) and reuses the SOMA motion controller. Different limb lengths can shift its hand and foot contacts. Try **Study → Preview expressions**, or select **Face** in the view menu with Camera or Video. Choose **Auto view** to return to body framing.
+
+Iris maps all 51 non-neutral MediaPipe expression channels across skin, eyeballs, brows, lashes, teeth and tongue. **Controller → Face** has separate controls for eyes and brows, gaze, and mouth and cheeks. The overall expression gain is under Motion. Look at the lens, relax your face and click **Set neutral face** to subtract a resting bias from incoming scores. The reference resets on a source change. Gaze is an estimate. This is a lightweight blendshape rig with no MetaHuman runtime or dependencies.
+
+The [CC0 MPFB source](https://github.com/met4citizen/TalkingHead/tree/e3facf9551020fa19fdbc9d6abb92f223498abb6) was converted to WebP textures and meshopt compression. See NOTICE.txt for credits. Run `node iris-check.mjs` against the local server to check model loading, the expression preview and character switching. Supply `TEST_VIDEO` with a cropped face clip to exercise live tracking and neutral calibration.
+
 ## Calls and cropped cameras
 
 Camera and Video automatically switch to a portrait view when the hips stay outside the frame or lose confidence. The solver uses the shoulders for torso motion, then the face alone if needed. Arms still respond where their joints are visible. Missing limbs relax. A sustained full-body view restores travel. Restart to set a new center.
 
-Gold markers and **Face** in the preview indicate face detection. **Motion → Facial expression** scales jaw, smile, brow, eyelid and lip movement independently of head movement. A local MediaPipe worker returns a head transform and named blendshape scores. The SOMA adapter in face.js uses a subset for its jaw and approximate procedural expressions. The sculpted face has no detailed eye or tongue rig. This runs inside the browser and does not connect directly to Zoom or use audio.
+Gold markers and **Face** in the preview indicate face detection. **Motion → Facial expression** scales jaw, smile, brow, eyelid and lip movement independently of head movement. A local MediaPipe worker returns a head transform and named blendshape scores. The simpler SOMA adapter in face.js uses a subset for its jaw and approximate procedural expressions. The sculpted face has no detailed eye or tongue rig. This runs inside the browser and does not connect directly to Zoom or use audio.
 
 ## Confidence and tracker selection
 

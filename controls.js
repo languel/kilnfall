@@ -132,6 +132,35 @@ const groups = {
       "How closely palm direction follows the source relative to the forearm. Limited to avoid wrist flips.",
     ],
   ],
+  Face: [
+    [
+      "eyes",
+      "Eyes and brows",
+      0,
+      180,
+      110,
+      "%",
+      "Iris only. Adjust eyelid closure, squints, eye widening and independent brow movement.",
+    ],
+    [
+      "gaze",
+      "Gaze",
+      0,
+      170,
+      85,
+      "%",
+      "Iris only. Scales eye direction estimated from the face model. Lower to steady the gaze.",
+    ],
+    [
+      "mouth",
+      "Mouth and cheeks",
+      0,
+      180,
+      105,
+      "%",
+      "Iris only. Adjust the jaw, lips, cheeks and nose. The overall Facial expression control applies first.",
+    ],
+  ],
   Shoulders: [
     [
       "reach",

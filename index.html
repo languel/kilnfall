@@ -31,7 +31,16 @@
         <div id="canvas"></div>
         <div class="top">
           <div>
-            <h1>SOMA</h1>
+            <h1>
+              <select
+                id="character"
+                aria-label="Character"
+                title="SOMA is the lightweight study rig. Iris loads a textured character with 51 expression shapes."
+              >
+                <option value="soma">SOMA</option>
+                <option value="iris">Iris</option>
+              </select>
+            </h1>
             <div class="mono">
               01 &nbsp; / &nbsp; <span id="stance">Planted stance</span>
             </div>
@@ -76,6 +85,14 @@
             ><button id="file"><i data-lucide="file-video"></i>Video</button>
           </div>
           <div id="presets"></div>
+          <button
+            id="expressions"
+            aria-pressed="false"
+            hidden
+            title="Preview a smile, blink, gaze shift and rounded lips without using the camera"
+          >
+            Preview expressions
+          </button>
           <button id="sample" hidden>
             <i data-lucide="circle-play"></i>Track sample footage
           </button>
@@ -140,6 +157,13 @@
               >
             </div>
             <div id="featuresStatus"></div>
+            <button
+              hidden
+              id="neutral"
+              title="Face the camera at rest. Use the current frame as the expression baseline until reset or a source change."
+            >
+              Set neutral face
+            </button>
             <div
               id="weights"
               title="Fraction of each wrist position supplied by the hand tracker, after matching and visibility checks. An asterisk marks an estimated elbow."

@@ -1,3 +1,4 @@
+import { calibratedFace } from "./channels.js";
 import { Take, limit, framing } from "./take.js";
 import { response } from "./fusion.js";
 import { travelTracker, trailColors } from "./travel.js";
@@ -73,6 +74,15 @@ function hold(on) {
 }
 $("hold").onclick = () => hold(!held);
 function choose(name) {
+  $("expressions").setAttribute("aria-pressed", name === "Expressions");
+  if (
+    preset === "Expressions" &&
+    name !== "Expressions" &&
+    $("focus").value === "face"
+  ) {
+    $("focus").value = "auto";
+    $("focus").onchange?.();
+  }
   preset = name;
   t = 0;
   manual = null;
@@ -176,7 +186,17 @@ function pause(on) {
   if (!take.playing && mode === "file" && video.src)
     on || held ? video.pause() : video.play().catch(() => {});
 }
+let neutralScores = null;
+$("neutral").onclick = () => {
+  neutralScores = neutralScores ? null : lastOverlay?.face?.scores;
+  $("neutral").textContent = neutralScores
+    ? "Reset neutral face"
+    : "Set neutral face";
+};
 function stop() {
+  neutralScores = null;
+  $("neutral").hidden = true;
+  $("neutral").textContent = "Set neutral face";
   session++;
   $("weights").textContent = "";
   $("featuresStatus").textContent = "";
@@ -234,6 +254,8 @@ async function source(type, file) {
     el.classList.toggle("on", el.id === type);
   $("presets").hidden = type !== "demo";
   $("input").hidden = type === "demo";
+  $("expressions").hidden = type !== "demo" || $("character").value !== "iris";
+  if (type !== "demo" && preset === "Expressions") choose("Rest");
   $("sample").hidden = type !== "demo" || !example;
   if (type === "demo") {
     choose(preset);
@@ -321,8 +343,12 @@ function processFrame(data) {
     data.hands.length +
     ")   /   Face · " +
     data.faceSource;
+  $("neutral").hidden = !data.face && !neutralScores;
+  const input = neutralScores
+    ? { ...data, face: calibratedFace(data.face, neutralScores) }
+    : data;
   const solved = solveInput(
-    data,
+    input,
     $("mirror").checked,
     tracked,
     wristHistory,
@@ -354,7 +380,7 @@ function processFrame(data) {
     if (solved.travel && !portrait)
       travel.observe(data.image, data.pose, data.aspect, data.mediaTime);
     if (portrait && solved.portrait)
-      anchor.apply(solved, data, $("mirror").checked, data.time);
+      anchor.apply(solved, input, $("mirror").checked, data.time);
     tracked = solved.p;
     lastGood = data.time;
     $("stance").textContent = solved.label;
@@ -565,6 +591,31 @@ async function run() {
     },
     () => (manual = null),
   );
+  $("character").onchange = async () => {
+    const picker = $("character");
+    picker.disabled = true;
+    notice(picker.value === "iris" ? "Loading Iris…" : "");
+    try {
+      await view.character(picker.value);
+      $("expressions").hidden = mode !== "demo" || picker.value !== "iris";
+      if (picker.value === "soma" && preset === "Expressions") choose("Rest");
+      notice();
+    } catch (err) {
+      console.error(err);
+      picker.value = "soma";
+      notice("Could not load Iris. SOMA is still available.");
+    } finally {
+      picker.disabled = false;
+    }
+  };
+  $("expressions").onclick = () => {
+    choose("Expressions");
+    $("focus").value = "face";
+    $("focus").onchange();
+    Array.from($("controlTabs").children)
+      .find((el) => el.textContent === "Face")
+      .click();
+  };
   $("focus").onchange = () => view.focus($("focus").value);
   $("home").onclick = () => view.home();
   $("side").onclick = () => view.home(true);
@@ -748,7 +799,7 @@ async function run() {
         ? travel.support(mirror, lastOverlay.aspect)
         : null;
     motion.portrait = close;
-    $("hint").hidden = close;
+    $("hint").hidden = close || $("focus").value !== "auto";
     motion.depth = +$("depth").value / 100;
     motion.revision = revision;
     motion.held = held || paused;
@@ -772,6 +823,14 @@ async function run() {
               .join(" · ")
           : "Foot lock off"
         : "Studies use fixed feet. Try a video or camera to tune foot lock.",
+      Face:
+        $("character").value === "iris"
+          ? mode === "demo" && preset === "Expressions"
+            ? "Preview · smile, blink, gaze and lips"
+            : lastOverlay?.face
+              ? "Iris · 51 expression channels"
+              : "Use Camera or Video with your face in view."
+          : "Select Iris above the stage for full facial expressions.",
       Shoulders: "Try Reach to check overhead motion.",
       Hands: rig.tracking
         ? ["L", "R"]

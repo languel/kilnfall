@@ -1,3 +1,4 @@
+import { faceKeys } from "./channels.js";
 import { fingerKeys } from "./digits.js";
 // Metres, radians, Y up. All hinge angles are relative to the standing pose.
 export const dt = 1 / 240,
@@ -5,6 +6,7 @@ export const dt = 1 / 240,
 export const clamp = (x, a, b) => Math.max(a, Math.min(x, b));
 export const sides = ["L", "R"];
 export const rest = {
+  ...Object.fromEntries(faceKeys.map((k) => [k, 0])),
   lean: 0,
   bend: 0,
   turn: 0,

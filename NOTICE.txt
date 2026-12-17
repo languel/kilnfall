@@ -16,3 +16,10 @@ See third-party.txt for bundled software licenses.
 
 The optional video is loaded on request from RGB MoCap's public sample.
 https://github.com/toyxyz/toyxyz_RGBMocap/blob/main/docs/samples/motion-capture.mp4
+
+Iris is a derivative of TalkingHead's CC0 MPFB example, made in Blender with MakeHuman.
+https://github.com/met4citizen/TalkingHead/blob/e3facf9551020fa19fdbc9d6abb92f223498abb6/avatars/mpfb.glb
+https://github.com/met4citizen/TalkingHead/blob/e3facf9551020fa19fdbc9d6abb92f223498abb6/README.md
+https://creativecommons.org/publicdomain/zero/1.0/
+Viseme and tongue-out shapes removed. Textures resized and converted to WebP,
+morph deltas rounded and mesh data compressed with meshoptimizer.

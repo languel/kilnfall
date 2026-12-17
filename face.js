@@ -1,3 +1,4 @@
+import { faceChannels } from "./channels.js";
 import {
   Euler,
   Matrix4,
@@ -19,6 +20,7 @@ export const neutralFace = {
 };
 export function expression(p, face, mirror) {
   Object.assign(p, neutralFace);
+  faceChannels(p, face?.scores, mirror);
   if (!face) return;
   const e = new Euler().setFromRotationMatrix(
     new Matrix4().extractRotation(new Matrix4().fromArray(face.matrix)),

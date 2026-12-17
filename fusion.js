@@ -1,3 +1,4 @@
+import { faceKeys } from "./channels.js";
 import { fingerKeys } from "./digits.js";
 import { Vector3 as V } from "three";
 import { clamp, sides } from "./rig.js";
@@ -223,6 +224,7 @@ export function reliability(w, face, mirror, found) {
     pelvisYaw: score(23, 24),
   });
   for (const key of [
+    ...faceKeys,
     "jaw",
     "blinkL",
     "blinkR",
@@ -268,7 +270,7 @@ export function response(key, ms, confidence, adapt) {
   const uncertainty = adapt * (1 - unit(confidence)) ** 2;
   const base = /finger|swing|across|confidence/.test(key)
     ? Math.max(28, Math.min(ms, 75))
-    : /blink|jaw|smile|pucker|brow/.test(key)
+    : /^face_|blink|jaw|smile|pucker|brow/.test(key)
       ? Math.min(ms, 32)
       : ms;
   return { uncertainty, ms: base + 160 * uncertainty };

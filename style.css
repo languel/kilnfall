@@ -400,7 +400,7 @@ input {
   flex: auto;
   height: 30px;
   font-size: 12px;
-  padding: 0 4px;
+  padding: 0 3px;
 }
 #sliders label span,
 .row:has(#drive),
@@ -566,4 +566,45 @@ label:has(#mirror) {
   font-size: 13px;
   color: inherit;
   border-radius: 8px;
+}
+#character {
+  pointer-events: auto;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  margin-left: -4px;
+  padding: 0 3px 0 0;
+  border: 0;
+  border-radius: 6px;
+  background-color: transparent;
+}
+#character:hover {
+  background-color: #ffffffac;
+}
+
+#expressions,
+#neutral {
+  font-size: 13px;
+  border: 1px solid var(--line);
+  padding: 6px 9px;
+  margin-top: 10px;
+  background: #fdfdf9;
+}
+#expressions {
+  width: 100%;
+}
+#expressions:hover,
+#neutral:hover {
+  background: #efefeb;
+}
+#expressions[aria-pressed="true"] {
+  border-color: #df563a;
+  background: #fff2ec;
+  color: #ac341d;
+}
+.top:has(#focus option:checked:not([value="auto"])) > div:first-child {
+  padding: 9px 12px;
+  background: #fdfdf9e6;
+  border-radius: 12px;
 }

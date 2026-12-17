@@ -149,3 +149,42 @@ assert.equal(solveInput({}, true, rest), null);
 console.log(
   "Face-only, mirrored expression and cropped shoulder inputs passed",
 );
+
+import { channels, calibratedFace, morphWeight } from "./channels.js";
+import { settings } from "./controls.js";
+assert.equal(new Set(channels).size, 51);
+const expressions = {
+  ...face,
+  scores: {
+    eyeLookInLeft: 0.45,
+    mouthLeft: 0.3,
+    browOuterUpRight: 0.6,
+    jawOpen: 0.75,
+  },
+};
+const calibrated = calibratedFace(expressions, {
+  jawOpen: 0.5,
+  mouthLeft: 0.3,
+});
+assert.equal(calibrated.scores.jawOpen, 0.5);
+assert.equal(calibrated.scores.mouthLeft, 0);
+assert.equal(expressions.scores.jawOpen, 0.75);
+const swapped = solveInput({ face: expressions }, true, rest);
+assert.equal(swapped.p.face_eyeLookInRight, 0.45);
+assert.equal(swapped.p.face_mouthRight, 0.3);
+assert.equal(swapped.p.face_browOuterUpLeft, 0.6);
+assert.equal(
+  morphWeight(swapped.p, "eyeLookInRight", { ...settings, gaze: 0 }),
+  0,
+);
+assert.ok(morphWeight(swapped.p, "jawOpen", settings) > 0.7);
+assert.ok(
+  channels.every(
+    (k) =>
+      Number.isFinite(swapped.p["face_" + k]) &&
+      swapped.confidence["face_" + k] === 1,
+  ),
+);
+console.log(
+  "All 51 facial channels, eye direction, asymmetric mirroring and neutral reference passed",
+);

@@ -153,6 +153,16 @@ export async function stage(host, rig) {
   mesh.bind(new T.Skeleton(bones));
   mesh.frustumCulled = false;
   scene.add(mesh);
+  let iris;
+  async function character(name) {
+    if (name === "iris" && !iris) {
+      const { loadIris } = await import("./avatar.js");
+      iris = await loadIris(bind);
+      scene.add(iris.scene);
+    }
+    if (iris) iris.scene.visible = name === "iris";
+    mesh.visible = name === "soma";
+  }
   const frame = {},
     points = bind.map(() => new V()),
     sources = new Map();
@@ -320,6 +330,7 @@ export async function stage(host, rig) {
       }
       points[i].copy(bind[i]).applyQuaternion(b.quaternion).add(b.position);
     });
+    if (iris?.scene.visible) iris.draw(bones, points, pose, settings);
     if (overlay.visible) {
       links.forEach((idx, i) => {
         nodes[i].position.copy(points[idx]);
@@ -329,8 +340,9 @@ export async function stage(host, rig) {
       lines.needsUpdate = true;
     }
     if (focus !== "auto") {
-      const target =
-        focus === "face"
+      const target = iris?.scene.visible
+        ? iris.target(focus)
+        : focus === "face"
           ? points[9]
               .clone()
               .lerp(points[10], 0.5)
@@ -413,6 +425,7 @@ export async function stage(host, rig) {
     overlay,
     drag,
     feet,
+    character,
     focus(value) {
       focus = value;
       home();

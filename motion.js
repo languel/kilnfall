@@ -8,7 +8,27 @@ export function study(name, t) {
     a = Math.sin(t * 1.4),
     b = Math.cos(t * 1.4),
     u = (1 + a) / 2;
-  if (name === "Reach") {
+  if (name === "Expressions") {
+    const phase = t % 7;
+    const peak = (at, width) => Math.exp(-(((phase - at) / width) ** 2));
+    const smile = peak(1.55, 0.85),
+      round = peak(4.9, 0.63);
+    const blink = peak(2.7, 0.11) + peak(5.97, 0.12);
+    const glance = peak(3.4, 0.54);
+    for (const side of ["Left", "Right"]) {
+      p["face_mouthSmile" + side] = 0.83 * smile;
+      p["face_eyeBlink" + side] = blink;
+      p["face_cheekSquint" + side] = 0.45 * smile;
+      p["face_browOuterUp" + side] = 0.34 * round;
+    }
+    p.face_eyeLookOutLeft = p.face_eyeLookInRight = 0.58 * glance;
+    p.face_browInnerUp = 0.52 * round;
+    p.face_jawOpen = 0.29 * smile + 0.42 * round;
+    p.face_mouthFunnel = 0.55 * round;
+    p.face_mouthPucker = 0.28 * round;
+    p.look = 11 * glance - 6 * smile;
+    p.tilt = -4 * smile;
+  } else if (name === "Reach") {
     Object.assign(p, {
       Llift: 112 + 50 * a,
       Lsweep: 13 + 12 * b,
