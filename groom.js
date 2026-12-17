@@ -54,13 +54,23 @@ export function groom(surface, head, female) {
         const p = bary(a, b, c, u, v);
         const root = bary(...shaped, u, v);
         const boundary = hairBoundary(p.x, p.y, p.z, female);
+        const temple =
+          smooth(48, 67, Math.abs(p.x)) *
+          (1 - smooth(27, 45, p.z)) *
+          smooth(-70, -41, p.z) *
+          (1 - smooth(67, 96, p.y - 1600));
         const x = Math.abs(p.x),
           y = p.y - 1600,
           z = p.z,
           sign = Math.sign(p.x);
         let lash = false;
         if (!facial) {
-          if (boundary < rand() * 6 - 1 || (x > 79 && y < 57)) continue;
+          if (
+            boundary <
+              0.8 * temple + rand() * (6 - 3.4 * temple) - (1 - temple) ||
+            (x > 79 && y < 59)
+          )
+            continue;
         } else {
           const arch =
             68 + 6 * Math.sin(unit((x - 15) / 43) * 3.45) - 0.13 * (x - 28);
@@ -88,7 +98,7 @@ export function groom(surface, head, female) {
           u,
           v,
         ).normalize();
-        const fade = smooth(-1, 26, boundary);
+        const fade = smooth(-1, 26 - 16 * temple, boundary);
         const crown = smooth(65, 135, y);
         const wave =
           Math.sin(0.118 * p.x + 0.039 * z) +
@@ -111,11 +121,23 @@ export function groom(surface, head, female) {
               0.15 + 1.1 * swept + 0.1 * wave,
               -0.7,
             );
+        if (temple > 0) {
+          // Comb back across the arch, down behind it and away from the rim.
+          const back = smooth(24, 44, -z);
+          const along = 1 - smooth(37, 63, y);
+          const fall =
+            along * (z > 0 ? (female ? 1 : -0.86) : (female ? 0.8 : -1) * back);
+          direction.lerp(
+            new V(0, fall + 0.1 * wave, -1 + 0.82 * along + 0.18 * wave),
+            temple,
+          );
+        }
         direction.projectOnPlane(n).normalize();
         const bend = new V().crossVectors(n, direction);
         const strandLength =
           (female ? 17 + crown * 23 : 4 + crown * 32 + swept * 8) *
           (0.33 + 0.67 * fade) *
+          (1 + temple * (female ? -0.53 : 0.37)) *
           (0.77 + 0.43 * rand());
         const width = facial
           ? 0.045 + rand() * 0.049
@@ -152,7 +174,10 @@ export function groom(surface, head, female) {
             tip
               .addScaledVector(
                 n,
-                lift * Math.sin(2.75 * t) - t * t * strandLength * 0.13 - 0.38,
+                lift * Math.sin(2.75 * t) -
+                  t * t * strandLength * 0.13 -
+                  0.38 +
+                  0.3 * temple,
               )
               .addScaledVector(direction, strandLength * t)
               .addScaledVector(
@@ -168,7 +193,10 @@ export function groom(surface, head, female) {
               : n;
           const cross = facial ? new V(0.44, -sign, 0.05) : bend;
           const intensity =
-            light * (facial ? 0.62 : 0.36 + 0.64 * Math.sin(t * 2.7));
+            light *
+            (facial
+              ? 0.62
+              : (1 - 0.22 * temple) * (0.36 + 0.64 * Math.sin(t * 2.7)));
           for (const d of [-1, 1]) {
             const pt = tip
               .clone()

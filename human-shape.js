@@ -87,47 +87,83 @@ export function tailor(neutral, ids, weights, ao, faces, bind) {
   return { points: new Float32Array(points), seam, indices: faces };
 }
 
-// Signed distance to the hairline in cylindrical coordinates around the
-// cranium. Fit the temporal point, ear opening and the nape independently.
+// Profile in bind-space millimetres (forward, height above 1.6 m). The
+// near-vertical edges follow the temple and the back of the SOMA helix.
+// Use shortest distance to the outline so the fade has the same width
+// above the ear and behind it, even where the boundary is almost vertical.
+const earLine = [
+  [39, 96],
+  [25, 76],
+  [18, 53],
+  [15, 33],
+  [12, 25],
+  [8, 24],
+  [5, 25],
+  [3, 30],
+  [1, 41],
+  [-1, 46],
+  [-5, 51],
+  [-11, 55],
+  [-18, 56],
+  [-24, 55],
+  [-29, 52],
+  [-33, 46],
+  [-35, 38],
+  [-35.5, 27],
+  [-36, 20],
+  [-38, 13],
+  [-42, 7],
+  [-50, 1],
+  [-63, -5],
+  [-86, -11],
+];
+function earDistance(z, h) {
+  let d2 = Infinity;
+  let height = z > earLine[0][0] ? earLine[0][1] : earLine.at(-1)[1];
+  for (let i = 1; i < earLine.length; i++) {
+    const [z0, h0] = earLine[i - 1],
+      [z1, h1] = earLine[i];
+    const dz = z1 - z0,
+      dh = h1 - h0;
+    const t = T.MathUtils.clamp(
+      ((z - z0) * dz + (h - h0) * dh) / (dz * dz + dh * dh),
+      0,
+      1,
+    );
+    d2 = Math.min(d2, (z - z0 - t * dz) ** 2 + (h - h0 - t * dh) ** 2);
+    if (z <= z0 && z >= z1) height = h0 + ((z - z0) * dh) / dz;
+  }
+  return (h >= height ? 1 : -1) * Math.sqrt(d2);
+}
+
 export function hairBoundary(x, y, z, female) {
+  const h = y - 1600;
   const theta = (Math.atan2(Math.abs(x), z + 12) * 180) / Math.PI;
-  const knots = [
-    [0, 109],
-    [18, 112],
-    [39, 105],
-    [53, 93],
-    [63, 75],
-    [68, 51],
-    [74, 24],
-    [78, 20],
-    [83, 37],
-    [90, 55],
-    [97, 61],
-    [104, 62],
-    [113, 54],
-    [119, 37],
-    [124, 12],
-    [132, 0],
-    [151, -9],
-    [180, -14],
-  ];
-  let i = 1;
-  while (i < knots.length - 1 && theta > knots[i][0]) i++;
-  const [a, h0] = knots[i - 1],
-    [b, h1] = knots[i];
-  const d = (theta - a) / (b - a);
-  const hairline = T.MathUtils.lerp(
-    h0,
-    h1,
-    0.78 * d + 0.22 * d * d * (3 - 2 * d),
+  const forehead =
+    109 +
+    3 * smooth(0, 18, theta) -
+    7 * smooth(18, 39, theta) -
+    12 * smooth(39, 53, theta) -
+    18 * smooth(53, 63, theta);
+  const nape = -9 - 5 * smooth(151, 180, theta);
+  const contour = smooth(51, 68, theta) * (1 - smooth(131, 153, theta));
+  const jitter = Math.sin(0.158 * x + 0.043 * z);
+  const base =
+    h - (theta < 90 ? forehead : nape) - (female ? 3 : 0) + 1.25 * jitter;
+  if (!contour) return base;
+  // Pull back the finer sideburn on the tied style.
+  const sideburn = female
+    ? 10 * bell((z - 9) / 10) * (1 - smooth(28, 55, h))
+    : 0;
+  const distance = T.MathUtils.lerp(
+    base,
+    earDistance(z, h - sideburn) + 0.38 * jitter,
+    contour,
   );
-  return (
-    y -
-    1600 -
-    hairline -
-    (female ? 3 + 9 * bell((theta - 77) / 9) : 0) +
-    1.25 * Math.sin(0.158 * x + 0.043 * z)
-  );
+  // The projecting ear folds back onto the scalp in profile. Keep its
+  // outer rim bare even where its projection overlaps the hair.
+  if (Math.abs(x) > 79 && h < 60) return Math.min(-5, distance);
+  return distance;
 }
 
 // Shape each preset around the same skeleton. Keep canonical coordinates

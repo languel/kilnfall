@@ -39,6 +39,30 @@ try {
     await shot("front");
     await el("side").click();
     await shot("side");
+    const ear = async (name) => {
+      await page.waitForTimeout(240);
+      const box = await canvas.boundingBox();
+      const far = name.endsWith("right");
+      await page.screenshot({
+        path: id + "-ear-" + name + ".png",
+        clip: {
+          x: box.x + box.width / 2 + (far ? -385 : 0),
+          y: box.y + box.height / 2 - 335,
+          width: 385,
+          height: 546,
+        },
+      });
+    };
+    await page.mouse.move(460, 450);
+    await page.mouse.wheel(0, -1100);
+    await ear("left");
+    await rotate(0.062);
+    await ear("rear-left");
+    await rotate(0.376);
+    await ear("rear-right");
+    await rotate(0.062);
+    await ear("right");
+    await el("side").click();
     await rotate(0.115);
     await shot("quarter");
     await rotate(0.135);

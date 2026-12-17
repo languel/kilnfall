@@ -125,7 +125,9 @@ void main(){
  skin*=1.-.8*lash;
  // Fade the scalp at the shared root boundary around the ears and nape.
  float fade=mix(1.3,.38,smoothstep(62.,107.,y));
- float scalp=smoothstep(-6.*fade,14.*fade,scalpDistance+(small.b+fine.r-1.)*4.);
+ float temple=smoothstep(48.,67.,x)*(1.-smoothstep(27.,45.,z))*smoothstep(-70.,-41.,z)*(1.-smoothstep(67.,96.,y));
+ float scalp=smoothstep(mix(-6.*fade,-1.8,temple),mix(14.*fade,6.,temple),
+                         scalpDistance+(small.b+fine.r-1.)*mix(4.,1.7,temple));
  float strands=speck(vec2(uv.x*4.6,uv.y*1.2)).r;
  skin=mix(skin,vec3(.019,.011,.008)*(.55+strands),scalp*(.94+.06*fine.b));
  skin=mix(skin,vec3(.028,.015,.011),brows*(.66+.34*fibers));
