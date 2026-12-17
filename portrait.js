@@ -149,6 +149,7 @@ function buildFace(g) {
       brow,
       inner,
       mouth,
+      ring: mask(0, -21, 40, 17),
       corner,
       cheek,
       lip,
@@ -160,9 +161,16 @@ function buildFace(g) {
     });
   }
   return (val, amount) => {
+    const centerSmile = (val("mouthSmileLeft") + val("mouthSmileRight")) * 0.5;
     const open = val("jawOpen"),
       seal = Math.min(open, val("mouthClose")),
-      angle = open * 0.365,
+      // A spread vowel exposes the teeth by drawing the lips apart.
+      // Keep the bite closer together for the same lip aperture.
+      freeGap = open - seal,
+      retraction = Math.min(freeGap, 0.33) * unit(centerSmile * 1.16),
+      angle =
+        (seal + (freeGap - retraction) * (1 - 0.26 * val("mouthFunnel"))) *
+        0.365,
       cos = Math.cos(angle),
       sin = Math.sin(angle);
     const shift = val("jawLeft") - val("jawRight"),
@@ -176,8 +184,8 @@ function buildFace(g) {
       rollUpper = val("mouthRollUpper"),
       shrugLower = val("mouthShrugLower"),
       shrugUpper = val("mouthShrugUpper");
-    const centerSmile = (val("mouthSmileLeft") + val("mouthSmileRight")) * 0.5;
-    const parted = unit((open - seal) / 0.2);
+    const parted = unit(freeGap / 0.2);
+    const funnel = unit(0.62 * purse + 0.78 * round);
     for (const [j, name] of ["Left", "Right"].entries()) {
       const s = (k) => val(k + name);
       const smile = s("mouthSmile"),
@@ -236,7 +244,8 @@ function buildFace(g) {
           crease * amount * 2.5 * smile;
         dx +=
           jaw * shift * 7 +
-          mouth * (slide * 8 - X * (0.38 * purse + 0.28 * round));
+          mouth * slide * 8 -
+          X * (0.43 * purse + 0.225 * round) * a.ring;
         dy += jaw * ((cos - 1) * (y - 1.06) - sin * (z - 13.98));
         dz += jaw * ((cos - 1) * (z - 13.98) + sin * (y - 1.06) + forward * 6);
         dy +=
@@ -247,8 +256,18 @@ function buildFace(g) {
             ((jaw - 0.5) * 1.43 +
               jaw * (seal * 27 - 6 * lower + 3 * shrugLower + 1.25 * press) +
               (1 - jaw) * (4.6 * raise - 2 * shrugUpper - press));
+        // Bring the outer lips together while everting the centre into an O.
+        const rim = a.ring * unit((z - 64) / 16) * funnel * parted;
+        const outerSeal = T.MathUtils.smoothstep(x, 12, 25);
+        dy +=
+          rim *
+            ((1 - jaw) * 2.7 * (1 - outerSeal) +
+              (jaw - 0.5) * outerSeal * freeGap * 16 -
+              jaw * 6.3 * (1 - outerSeal)) -
+          lip * jaw * parted * centerSmile * 6.4;
         dz +=
-          mouth * (10 * purse + 6 * round) -
+          mouth * (7 * purse + 4 * round) +
+          lip * 2.4 * funnel -
           lip * (jaw * 6 * rollLower + (1 - jaw) * 6 * rollUpper + 2 * press);
         dy += nose * 4 * sneer + chin * 2.5 * shrugLower;
         dz += nose * 2 * sneer + chin * shrugLower * 2;
@@ -276,32 +295,73 @@ function buildFace(g) {
   };
 }
 
+// Dental arches in head space. Each crown has a wider cutting edge,
+// a tapered neck and a slightly different height along the bite line.
 function teeth(lower) {
   const geometries = [];
+  const widths = lower ? [5.4, 6, 6.7, 7, 7.2, 8] : [8.45, 6.7, 7.5, 7, 7.2, 8];
+  const radius = lower ? 24 : 26;
   for (const side of [-1, 1]) {
     let angle = 0;
-    for (const width of [8.4, 6.8, 7.5, 7, 7]) {
-      const radius = lower ? 24 : 26;
+    for (const [index, width] of widths.entries()) {
       const phi = side * (angle + (width * 0.5) / radius);
-      const tooth = new T.SphereGeometry(1, 18, 12);
+      const tooth = new T.SphereGeometry(1, 24, 18);
       const pos = tooth.attributes.position;
-      for (let i = 0; i < pos.array.length; i++)
-        pos.array[i] =
-          Math.sign(pos.array[i]) * Math.pow(Math.abs(pos.array[i]), 0.5);
-      tooth.scale(width * 0.00051, 0.0053, 0.0031);
+      const canine = index === 2;
+      const height = lower ? 4.4 : index === 1 ? 4.55 : 5.1;
+      const edge = lower ? -21.5 : -22.25 + (index === 1 ? 0.85 : 0);
+      const shape = (t, exponent) =>
+        Math.sign(t) * Math.pow(Math.abs(t), exponent);
+      for (let i = 0; i < pos.count; i++) {
+        const x = shape(pos.getX(i), 0.45),
+          y = shape(pos.getY(i), 0.44),
+          z = shape(pos.getZ(i), 0.63);
+        const root = lower ? -y : y;
+        pos.setXYZ(
+          i,
+          x * width * 0.513 * (1 - 0.17 * Math.max(0, root) ** 2),
+          height * y + (lower ? -1 : 1) * (canine ? 1.6 : 0.33) * x * x,
+          z * (index < 2 ? 2.55 : 3.1) * (1 + 0.18 * root),
+        );
+      }
       tooth.rotateY(phi);
       tooth.translate(
-        radius * 0.001 * Math.sin(phi),
-        lower ? 1.572 : 1.5825,
-        0.054 + radius * 0.001 * Math.cos(phi),
+        radius * Math.sin(phi),
+        1600 +
+          edge +
+          (lower ? -height : height) +
+          0.09 * side * Math.cos(index),
+        54 + radius * Math.cos(phi),
       );
+      tooth.scale(0.001, 0.001, 0.001);
       geometries.push(tooth);
       angle += width / radius;
     }
   }
   const g = mergeGeometries(geometries);
   g.computeVertexNormals();
-  return new T.Mesh(g, portraitMaterial("dental", 0xeee2d3));
+  const mat = portraitMaterial("dental", 0xffefda);
+  mat.uniforms.lower.value = lower ? 1 : 0;
+  return new T.Mesh(g, mat);
+}
+
+function oralCavity() {
+  const group = new T.Group();
+  const tissue = (color, y, z, width, height, depth) => {
+    const mesh = new T.Mesh(
+      new T.SphereGeometry(1, 40, 24),
+      portraitMaterial("tissue", color),
+    );
+    mesh.scale.set(width * 0.001, height * 0.001, depth * 0.001);
+    mesh.position.set(0, 1.6 + y * 0.001, z * 0.001);
+    return mesh;
+  };
+  const throat = tissue(0x46151c, -22, 38, 33, 26, 23);
+  const tongue = tissue(0xcc6466, -29, 54, 18, 8.6, 20);
+  const lower = new T.Group();
+  lower.add(teeth(true), tongue, tissue(0x933d45, -34, 53, 24, 6, 24));
+  group.add(throat, teeth(false), tissue(0xa24949, -10, 53, 26, 6, 26), lower);
+  return { group, lower, tongue };
 }
 export async function createPortrait(source, bind, female) {
   const response = await fetch("./portrait.bin");
@@ -329,8 +389,8 @@ export async function createPortrait(source, bind, female) {
     head.add(eye);
     return eye;
   });
-  const lower = teeth(true);
-  head.add(teeth(false), lower);
+  const { group, lower, tongue } = oralCavity();
+  head.add(group);
   const apply = buildFace(g);
   const groomUpdate = groom(g, head, female);
   function update(bone, pose, settings, amount) {
@@ -340,6 +400,9 @@ export async function createPortrait(source, bind, female) {
     head.quaternion.copy(bone.quaternion);
     head.position.copy(bone.position);
     lower.rotation.x = angle;
+    // The back of the tongue rises behind the incisors for rounded vowels.
+    tongue.rotation.x = 0.19 + 0.16 * v("mouthFunnel");
+    tongue.position.y = 1.572 + 0.002 * v("mouthFunnel") + 0.002 * v("jawOpen");
     lower.position
       .set(shift * 0.007, 1.60106, 0.01398 + forward * 0.006)
       .sub(

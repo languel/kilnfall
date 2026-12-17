@@ -98,7 +98,7 @@ void main(){
  float eye=mask(q,vec2(32.,48.),vec2(21.,14.))*front;
  float mouthY=y+21.+.9*smoothstep(15.,25.,x);
  float lipTop=8.4+1.8*exp(-pow(abs(x-6.)*.22,2.));
- float lipWidth=1.-smoothstep(4.,29.,x);
+ float lipWidth=1.-smoothstep(5.,31.,x);
  float lip=(1.-smoothstep(-1.1,1.25,abs(mouthY)-mix(10.4,lipTop,step(0.,mouthY))*lipWidth+.55))*smoothstep(72.,83.,z)*(1.-smoothstep(22.,28.,x));
  float cavity=front*mask(q,vec2(0.,-19.),vec2(25.,18.))*(1.-smoothstep(72.,85.,z));
  float lipRidge=speck(vec2(p.x*2.2,y*.21)).x;
@@ -106,7 +106,7 @@ void main(){
  vec3 skin=tone*vec3(1.+.07*blush,1.-.25*blush,1.-.16*blush);
  skin*=1.+(big.g-.5)*.095+(small.g-.5)*.085+(fine.x-.5)*.075;
  skin*=mix(vec3(1.),vec3(.88,.79,.73),smoothstep(.64,.97,small.r)*.45*front);
- skin=mix(skin,skin*mix(vec3(.84,.54,.62),vec3(.84,.37,.49),feminine)*(.85+.24*lipRidge),lip);
+ skin=mix(skin,skin*mix(vec3(.84,.54,.62),vec3(.84,.37,.49),feminine)*(.82+.27*lipRidge),lip);
  skin*=1.-.87*cavity;
  float beardShadow=mask(q,vec2(26.,-38.),vec2(34.,23.))*front;
  skin*=1.-beardShadow*vec3(.105,.07,.05);
@@ -156,7 +156,8 @@ void main(){
  float rim=max(0.,dot(n,back));
  vec3 radiance=skin*(direct*vec3(1.01,.96,.92)*warmth+fill+rim*vec3(.98,1.28,1.65))*occ;
  radiance+=skin*vec3(.34,.054,.025)*max(0.,-key)*(.15+ear)*occ;
- float oil=.42+.7*nose+.28*cheek+.72*lip;
+ float oil=.42+.7*nose+.28*cheek+1.15*lip;
+ radiance+=lip*(.45+.55*lipRidge)*glint(n,normalize(vec3(-.32,.72,1.)),64.)*.062*occ;
  float rough=glint(n,light,30.)*.052+glint(n,light,124.)*.037;
  radiance+=(rough*oil+glint(n,back,36.)*vec3(.19,.23,.31))*occ*(1.-.86*suit)*(1.-.86*scalp);
  radiance+=vec3(.04,.053,.066)*pow(1.-facing,4.)*occ*(.23+rim);
@@ -190,10 +191,26 @@ void main(){
  #include <colorspace_fragment>
 }
 `;
-const dental = `
+const tissue = `
 void main(){
  vec3 n=normalize(N);
- vec3 color=tone*(.33+.36*max(0.,dot(n,light)))*(.77-.24*restP.y);
+ float groove=exp(-80.*restP.x*restP.x)*smoothstep(0.,.65,restP.y);
+ float wrap=.12+.34*max(0.,dot(n,light));
+ vec3 color=tone*wrap*(1.-.32*groove)*(.5+.5*max(0.,restP.z));
+ color+=.012*glint(n,light,38.);
+ gl_FragColor=vec4(film(color),1.);
+ #include <colorspace_fragment>
+}
+`;
+const dental = `
+uniform float lower;
+void main(){
+ vec3 n=normalize(N);
+ float depth=smoothstep(.058,.081,restP.z);
+ float edge=mix(1.5778-restP.y,restP.y-1.5791,lower)*1000.;
+ float shade=(.065+.935*depth*depth)*(.38+.62*smoothstep(-9.,-.7,edge));
+ vec3 enamel=mix(tone*vec3(1.,.84,.73),vec3(.87,.86,.81),smoothstep(-6.,0.,edge));
+ vec3 color=enamel*(.19+.18*max(0.,dot(n,light))+.09*glint(n,light,42.))*shade*(1.-.36*lower);
  gl_FragColor=vec4(film(color),1.);
  #include <colorspace_fragment>
 }
@@ -201,7 +218,7 @@ void main(){
 export function portraitMaterial(type, tone) {
   return new T.ShaderMaterial({
     vertexShader: vertex,
-    fragmentShader: shared + { skin, eye, dental }[type],
+    fragmentShader: shared + { skin, eye, dental, tissue }[type],
     uniforms: {
       tone: { value: new T.Color(tone) },
       power: { value: 1 },
@@ -210,6 +227,7 @@ export function portraitMaterial(type, tone) {
       grain: { value: noise },
       gaze: { value: new T.Vector2() },
       blink: { value: 0 },
+      lower: { value: 0 },
     },
   });
 }
