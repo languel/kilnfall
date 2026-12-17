@@ -24,15 +24,9 @@ const scaled = (scores) => {
 };
 
 export function renderCurves(frames, neutral, options, mirror) {
-  let step = faceFilter(),
-    epoch;
+  const step = faceFilter();
   let head = [0, 0, 0];
   return frames.map(({ data, at }) => {
-    if (epoch !== data.epoch) {
-      step = faceFilter();
-      head = [0, 0, 0];
-      epoch = data.epoch;
-    }
     const pair = step({ ...data, time: at * 1000 }, neutral, options);
     if (data.face) head = headAngles(data.face.matrix, mirror);
     return {
@@ -127,8 +121,7 @@ export function labSession(take) {
     if (take.playing) {
       for (let i = 0; i < take.cursor; i++) {
         const { data, at } = take.frames[i];
-        if (i && data.epoch !== take.frames[i - 1].data.epoch)
-          step = faceFilter();
+
         pair = step({ ...data, time: at * 1000 }, neutral, options);
       }
     } else {
@@ -183,6 +176,7 @@ export function labSession(take) {
           const { face, height, aspect } = take.frames[i].data;
           return {
             ...f,
+            mediaTime: take.frames[i].data.mediaTime,
             height,
             aspect,
             landmarks: face ? Array.from(face.mesh) : null,

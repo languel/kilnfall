@@ -95,9 +95,11 @@ void main(){
  float blush=cheek*.44+nose*.31+ear*.78+eye*.52;
  vec3 skin=tone*vec3(1.+.07*blush,1.-.25*blush,1.-.16*blush);
  skin*=1.+(big.g-.5)*.095+(small.g-.5)*.085+(fine.x-.5)*.075;
- skin*=mix(vec3(1.),vec3(.88,.79,.73),smoothstep(.68,.97,small.r)*front);
+ skin*=mix(vec3(1.),vec3(.88,.79,.73),smoothstep(.64,.97,small.r)*.45*front);
  skin=mix(skin,skin*vec3(.84,.54,.62)*(.85+.24*lipRidge),lip);
  skin*=1.-.87*cavity;
+ float beardShadow=mask(q,vec2(26.,-38.),vec2(34.,23.))*front;
+ skin*=1.-beardShadow*vec3(.105,.07,.05);
  float beard=front*(1.-smoothstep(-12.,13.,y-.29*x))*(1.-mask(q,vec2(0.,-20.),vec2(31.,18.)));
  skin=mix(skin,skin*vec3(.57,.65,.72),beard*(.36+.64*smoothstep(.64,.87,fine.b)));
  // Brow density and fine, outward-swept fibres.
@@ -119,9 +121,12 @@ void main(){
  skin=mix(skin,vec3(.014,.009,.008)*(.46+strands),scalp*(.97+.03*fine.b));
  skin=mix(skin,vec3(.028,.015,.011),brows*(.66+.34*fibers));
  // High knit collar and fitted long-sleeved suit.
- float suit=(1.-smoothstep(-102.,-101.4,y))*(1.-smoothstep(520.,565.,x));
+ float seam=y+102.+8.*smoothstep(-40.,28.,z)-.09*x;
+ float suit=(1.-smoothstep(-.25,.25,seam))*(1.-smoothstep(520.,565.,x));
  float rib=.5+.5*cos(atan(p.x,p.z+32.)*167.);
  vec3 knit=vec3(.019,.026,.034)*(.91+.05*rib+.12*fine.r);
+ knit*=1.-.36*exp(-abs(seam+8.)*.9);
+ knit*=1.+.22*exp(-abs(seam+1.)*.6);
  skin=mix(skin,knit,suit);
  float pore=.108+.03*nose+.05*scalp;
  vec3 n=normalize(N+vec3(fine.rg-.5,0.)*pore+vec3(dust.rg-.5,0.)*.044);
@@ -153,7 +158,7 @@ void main(){
  float strand=speck(vec2(angle*73.,d*14.)).b;
  float shade=(1.-smoothstep(-.03,.4,restP.y+blink*.64))*.43+.065;
  shade*=1.-.7*smoothstep(.4,.92,abs(restP.x));
- vec3 sclera=vec3(.53,.46,.41);
+ vec3 sclera=mix(vec3(.56,.48,.42),vec3(.40,.22,.17),smoothstep(.51,1.,abs(restP.x)));
  vec3 iris=mix(vec3(.13,.067,.023),vec3(.068,.095,.076),smoothstep(.18,.34,d));
  iris*=.32+.86*fibre+.57*strand;
  iris*=1.-.89*smoothstep(.34,.415,d);

@@ -73,6 +73,7 @@
             </button>
           </div>
         </div>
+        <canvas id="sourceView" aria-label="Source comparison" hidden></canvas>
         <div id="panes" hidden>
           <div id="paneLeft"><i>A</i><span>Human · Direct</span></div>
           <div id="paneRight"><i>B</i><span>Human · Solved</span></div>
@@ -146,6 +147,19 @@
                 id="signal"
                 >Connecting…</span
               ><button id="stop">Stop input</button>
+            </div>
+            <div id="clipSeek" hidden>
+              <input
+                id="clipTime"
+                type="range"
+                min="0"
+                max="1"
+                step="0.001"
+                value="0"
+                aria-label="Seek in source video"
+                title="Drag to inspect a source frame. Press play to continue."
+              />
+              <output id="clipPosition" for="clipTime"></output>
             </div>
             <div id="take">
               <div class="row">
@@ -269,6 +283,7 @@
             title="Compare SOMA Human with its direct response, the original SOMA or Iris. Both panes share timing and camera position."
             >Compare
             <select id="compare">
+              <option value="source" disabled>Source</option>
               <option value="direct">Human direct</option>
               <option value="soma">SOMA</option>
               <option value="iris">Iris</option>

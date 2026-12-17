@@ -304,6 +304,7 @@ self.onmessage = async ({ data }) => {
       image: r.landmarks[0],
       time: data.time,
       mediaTime: data.mediaTime,
+      preview: data.preview,
       epoch: data.epoch,
     });
   } catch (e) {

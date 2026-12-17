@@ -29,6 +29,17 @@ try {
   })) {
     if (clip !== "speech") await el("film").selectOption(clip);
     await expect(el("record")).toBeEnabled({ timeout: 30000 });
+    if (clip === "eyes") {
+      await expect(el("clipTime")).toBeVisible();
+      await el("clipTime").fill("12");
+      await expect(el("state")).toHaveText("Paused");
+      await expect(el("faceQuality")).toContainText("478 points", {
+        timeout: 10000,
+      });
+      await expect(el("clipPosition")).toContainText("12.0 /");
+      await page.screenshot({ path: "human-seek.png" });
+      await el("play").click();
+    }
     await el("record").click();
     await page.waitForTimeout(1250);
     await page.screenshot({ path: clip + ".png" });
@@ -49,6 +60,14 @@ try {
       }),
     );
     const valid = take.frames.filter((f) => f.visible);
+    if (clip === "wink") {
+      const strength = (f) =>
+        Math.abs(f.scores.eyeBlinkLeft - f.scores.eyeBlinkRight);
+      const best = valid.reduce((a, b) => (strength(a) > strength(b) ? a : b));
+      await el("scrub").fill(best.at.toFixed(3));
+      await page.waitForTimeout(320);
+      await page.screenshot({ path: "human-wink.png" });
+    }
     const range = (fn) =>
       [Math.min(...valid.map(fn)), Math.max(...valid.map(fn))]
         .map((x) => x.toFixed(2))

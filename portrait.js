@@ -1,3 +1,4 @@
+import { groom } from "./groom.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { portraitMaterial } from "./portrait-material.js";
@@ -221,9 +222,9 @@ function buildFace(g) {
         dy += jaw * ((cos - 1) * (y - 1.06) - sin * (z - 13.98));
         dz += jaw * ((cos - 1) * (z - 13.98) + sin * (y - 1.06) + forward * 6);
         dy +=
-          mouth * (1 - jaw) * smile * 3.4 +
+          mouth * (1 - jaw) * smile * 3.7 +
           lip *
-            ((jaw - 0.5) * 0.72 +
+            ((jaw - 0.5) * 1.43 +
               jaw * (seal * 27 - 6 * lower + 3 * shrugLower + 1.25 * press) +
               (1 - jaw) * (4.6 * raise - 2 * shrugUpper - press));
         dz +=
@@ -270,7 +271,7 @@ function teeth(lower) {
       tooth.rotateY(phi);
       tooth.translate(
         radius * 0.001 * Math.sin(phi),
-        lower ? 1.572 : 1.5819,
+        lower ? 1.572 : 1.5825,
         0.054 + radius * 0.001 * Math.cos(phi),
       );
       geometries.push(tooth);
@@ -307,9 +308,11 @@ export async function createPortrait(source) {
   const lower = teeth(true);
   head.add(teeth(false), lower);
   const apply = buildFace(g);
+  const groomUpdate = groom(g, head);
   function update(bone, pose, settings, amount) {
     const v = (key) => morphWeight(pose, key, settings);
     const { angle, shift, forward } = apply(v, amount);
+    groomUpdate();
     head.quaternion.copy(bone.quaternion);
     head.position.copy(bone.position);
     lower.rotation.x = angle;

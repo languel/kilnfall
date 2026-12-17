@@ -173,13 +173,15 @@ export function refine(
 }
 
 // Same filter in live mode and when replaying or exporting a take. Retain
-// brief dropouts, then fade toward rest without instantly closing the jaw.
+// the last expression until another observation arrives.
 export function faceFilter() {
-  let previous,
-    lastSeen = -Infinity,
-    lastTime;
+  let previous, lastTime;
   return (data, neutral, options) => {
     const { face, time, measurement } = data;
+    if (!face && previous) {
+      lastTime = time;
+      return previous;
+    }
     const base = calibratedFace(face, neutral?.scores)?.scores;
     const raw = orientScores(base, false);
     const solved = refine(
@@ -190,7 +192,7 @@ export function faceFilter() {
       options.coupling,
     );
     const quality = measurement?.quality ?? 0;
-    if (face) lastSeen = time;
+
     const dt =
       lastTime === undefined ? 0 : Math.max(0, Math.min(150, time - lastTime));
     lastTime = time;
@@ -198,14 +200,65 @@ export function faceFilter() {
     if (previous) {
       for (const k of channels) {
         const delay = /^eyeBlink/.test(k) ? 14 : /^eyeLook/.test(k) ? 48 : 28;
-        const rate = face ? delay + 95 * (1 - quality) ** 2 : 190;
-        const alpha =
-          !face && time - lastSeen < 170 ? 0 : 1 - Math.exp(-dt / rate);
+        const rate = delay + 95 * (1 - quality) ** 2;
+        const alpha = 1 - Math.exp(-dt / rate);
         for (const key of ["raw", "solved"])
           current[key][k] = mix(previous[key][k], current[key][k], alpha);
       }
     }
     previous = current;
     return current;
+  };
+}
+
+// An edit can move detection to another person for a few frames. Compare
+// scale, position and orientation with the last accepted observation. Give a
+// genuinely new shot time to establish itself before switching performers.
+export function faceContinuity() {
+  let accepted, pending;
+  function consistent(a, b) {
+    const ratio = a.size / b.size;
+    const distance =
+      Math.hypot(a.x - b.x, a.y - b.y) / Math.max(a.size, b.size);
+    const turn = a.forward.dot(b.forward);
+    return ratio > 0.56 && ratio < 1.8 && distance < 1.15 && turn > 0.62;
+  }
+  return function accept({ face, time, aspect }) {
+    if (!face) {
+      pending = null;
+      return false;
+    }
+    const { mesh, matrix } = face;
+    const point = (i) =>
+      new V(mesh[3 * i] * aspect, mesh[3 * i + 1], mesh[3 * i + 2] * aspect);
+    const left = point(263),
+      right = point(33);
+    const size = left.distanceTo(right);
+    const forward = new V().fromArray(matrix, 8).normalize();
+    const mid = left.lerp(right, 0.5);
+    if (
+      !Number.isFinite(mid.length() + size + forward.length()) ||
+      size < 0.01 ||
+      forward.lengthSq() < 0.9
+    ) {
+      pending = null;
+      return false;
+    }
+    const current = { x: mid.x, y: mid.y, size, forward };
+    if (accepted && !consistent(accepted, current)) {
+      if (
+        !pending ||
+        !consistent(pending, current) ||
+        time - pending.last > 190
+      ) {
+        pending = { ...current, start: time, last: time };
+        return false;
+      }
+      pending.last = time;
+      if (time - pending.start < 350) return false;
+    }
+    accepted = current;
+    pending = null;
+    return true;
   };
 }

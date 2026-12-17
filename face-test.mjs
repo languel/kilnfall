@@ -6,6 +6,7 @@ import {
   neutralReference,
   refine,
   faceFilter,
+  faceContinuity,
 } from "./face-solve.js";
 import { fields, liveLinkCSV, headAngles } from "./live-link.js";
 import { channels } from "./channels.js";
@@ -75,9 +76,30 @@ assert.equal(
   step({ time: 120 }, neutral, options).solved.jawOpen,
   a.solved.jawOpen,
 );
-assert.ok(
-  step({ time: 400 }, neutral, options).solved.jawOpen < a.solved.jawOpen,
+assert.deepEqual(step({ time: 5000 }, neutral, options), a);
+const accept = faceContinuity();
+assert.ok(accept(sample));
+const cut = structuredClone(sample);
+cut.face.matrix = new Matrix4().makeRotationY(1.2).toArray();
+for (let i = 0; i < cut.face.mesh.length; i++)
+  cut.face.mesh[i] = 0.5 + 0.18 * (cut.face.mesh[i] - 0.5);
+for (const time of [80, 120, 180, 240]) assert.ok(!accept({ ...cut, time }));
+assert.ok(!accept({ time: 290 }));
+assert.ok(accept({ ...sample, time: 880 }));
+for (const time of [1010, 1110, 1210, 1310])
+  assert.ok(!accept({ ...cut, time }));
+assert.ok(accept({ ...cut, time: 1410 }));
+const gap = renderCurves(
+  [
+    { data: move, at: 0 },
+    { data: { epoch: 1 }, at: 2 },
+  ],
+  neutral,
+  options,
+  true,
 );
+assert.deepEqual(gap[0].head, gap[1].head);
+assert.deepEqual(gap[0].scores, gap[1].scores);
 assert.ok(Math.abs(headAngles(sample.face.matrix, true)[0] + 0.23) < 1e-6);
 const frames = renderCurves(
   [

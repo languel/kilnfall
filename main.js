@@ -1,5 +1,5 @@
 import { labSession } from "./face-lab.js";
-import { measureFace } from "./face-solve.js";
+import { faceContinuity, measureFace } from "./face-solve.js";
 import { calibratedFace } from "./channels.js";
 import { Take, limit, framing } from "./take.js";
 import { response } from "./fusion.js";
@@ -173,7 +173,9 @@ function handReadout(states, wrists) {
     : "";
 }
 let confidence = {};
-function resetTravel() {
+let waiting = false,
+  acceptFace = faceContinuity();
+function resetTravel(preserve = false) {
   confidence = {};
   wristHistory.length = 0;
   anchor.reset();
@@ -182,7 +184,10 @@ function resetTravel() {
   epoch++;
   lastFrame = -1;
   lastOverlay = null;
-  lab.reset();
+  if (!preserve) {
+    lab.reset();
+    waiting = false;
+  }
 }
 $("travel").onchange = () => {
   $("travelInfo").hidden = !$("travel").checked;
@@ -216,6 +221,8 @@ let slow = false,
 function updateTake() {
   const active = take.recording || take.playing;
   $("take").classList.toggle("active", take.recording);
+  $("clipSeek").hidden = active || !ready || mode !== "file" || sample;
+  $("input").classList.toggle("film", !!$("film").value);
   $("record").hidden = take.playing;
   $("record").textContent = take.recording ? "Loop take" : "Record motion";
   $("record").disabled =
@@ -229,6 +236,86 @@ function updateTake() {
   $("handsMode").disabled = $("faceMode").disabled = active;
   updateTime();
 }
+// The live preview uses the input itself. A separate decoder seeks to the
+// recorded media timestamps during file replay, leaving the input paused.
+// Camera takes have no image data, so show their landmark canvas instead.
+const reviewVideo = document.createElement("video");
+reviewVideo.muted = true;
+reviewVideo.playsInline = true;
+const sourceView = $("sourceView");
+let drawnTime = -1,
+  drawnImage;
+function showSource() {
+  const active =
+    lab.active && $("compare").value === "source" && mode !== "demo";
+  sourceView.hidden = !active;
+  if (!active) return;
+  const replay = take.playing && mode === "file";
+  const image = replay ? reviewVideo : take.playing ? canvas : video;
+  const label = take.playing && !replay ? "Landmarks" : "Source";
+  const badge = $("paneLeft").querySelector("span");
+  if (badge.textContent !== label) badge.textContent = label;
+  sourceView.classList.toggle("flip", $("mirror").checked);
+  let seekTo = null;
+  if (replay && url) {
+    if (reviewVideo.src !== url) reviewVideo.src = url;
+    const target = lastOverlay?.mediaTime ?? 0;
+    if (
+      reviewVideo.readyState >= 1 &&
+      !reviewVideo.seeking &&
+      Math.abs(reviewVideo.currentTime - target) > 0.012
+    )
+      seekTo = target;
+  }
+  const at = image === canvas ? lastOverlay?.time : image.currentTime;
+  if (image === drawnImage && drawnTime === at) {
+    if (seekTo !== null) reviewVideo.currentTime = seekTo;
+    return;
+  }
+  if (image !== canvas && (image.readyState < 2 || image.seeking)) return;
+  if (image === canvas && !image.width) return;
+  const cropBox =
+    sample && image !== canvas
+      ? crop()
+      : [
+          0,
+          0,
+          image.videoWidth || image.width,
+          image.videoHeight || image.height,
+        ];
+  if (!cropBox[2] || !cropBox[3]) return;
+  if (sourceView.width !== cropBox[2]) sourceView.width = cropBox[2];
+  if (sourceView.height !== cropBox[3]) sourceView.height = cropBox[3];
+  const ctx = sourceView.getContext("2d");
+  ctx.clearRect(0, 0, sourceView.width, sourceView.height);
+  ctx.drawImage(image, ...cropBox, 0, 0, sourceView.width, sourceView.height);
+  drawnTime = at;
+  drawnImage = image;
+  if (seekTo !== null) reviewVideo.currentTime = seekTo;
+}
+let seekPending = false,
+  previewFrame;
+function displaySourceTime() {
+  if (!Number.isFinite(video.duration) || video.duration <= 0) return;
+  const time = Math.min(video.currentTime, video.duration);
+  const range = $("clipTime");
+  range.max = video.duration;
+  range.value = time;
+  range.style.setProperty("--at", (100 * time) / video.duration + "%");
+  $("clipPosition").textContent =
+    time.toFixed(1) + " / " + video.duration.toFixed(1) + " s";
+}
+video.addEventListener("timeupdate", displaySourceTime);
+$("clipTime").oninput = () => {
+  if (!ready || take.playing || take.recording || mode !== "file") return;
+  if (held) hold(false);
+  if (!paused) pause(true);
+  resetTravel(true);
+  startFile = false;
+  seekPending = true;
+  video.currentTime = Math.min(+$("clipTime").value, video.duration - 0.001);
+  displaySourceTime();
+};
 function updateTime() {
   const { duration, playing, recording } = take;
   const position = playing ? Math.min(duration, t) : duration;
@@ -263,7 +350,14 @@ function pause(on) {
     on || held ? video.pause() : video.play().catch(() => {});
 }
 function stop() {
+  seekPending = false;
+  sourceView.width = 1;
+  drawnTime = -1;
+  drawnImage = null;
+  reviewVideo.removeAttribute("src");
+  reviewVideo.load();
   lab.reset(true);
+  acceptFace = faceContinuity();
   $("neutral").hidden = true;
   $("neutral").textContent = "Set neutral face";
   session++;
@@ -344,6 +438,11 @@ async function source(type, file, film = "") {
 
   stop();
   mode = type;
+  const compare = $("compare");
+  compare.querySelector('[value="source"]').disabled = type === "demo";
+  if (type === "demo" && compare.value === "source") compare.value = "single";
+  if (film && lab.active && !compare.dataset.chosen) compare.value = "source";
+  if (lab.active) compare.onchange();
   sample = file === example;
   $("monitor").classList.toggle("sample", sample);
   $("stance").textContent =
@@ -426,7 +525,18 @@ async function source(type, file, film = "") {
         return;
       }
       busy = false;
-      if (held || paused || take.playing || data.epoch !== epoch) return;
+      if (held || take.playing || data.epoch !== epoch) return;
+      if (!acceptFace(data) && data.face) {
+        data.face = null;
+        data.faceSource = "checking new face";
+      }
+      if (paused) {
+        if (data.preview) {
+          processFrame(data);
+          if (!waiting) previewFrame();
+        }
+        return;
+      }
       if (startFile && !paused) {
         startFile = false;
         video.play().catch(() => {});
@@ -470,11 +580,13 @@ function processFrame(data, display = true) {
     $("elbows").checked,
   );
   const solved = result?.missing ? null : result;
+  waiting =
+    !solved || (lab.active && $("faceMode").value !== "off" && !data.face);
   const wrists = solved?.stats || [];
   lastOverlay = { ...data, wrists, arms: wrists.map((v) => v.estimate) };
   handReadout(result?.states || ["waiting", "waiting"], wrists);
   confidence = solved?.confidence || {};
-  if (solved) {
+  if (!waiting) {
     if (solved.portrait === portrait) switchCount = 0;
     else if (portrait === null || ++switchCount >= 6) {
       anchor.reset();
@@ -490,18 +602,19 @@ function processFrame(data, display = true) {
     tracked = solved.p;
     lastGood = data.time;
     $("stance").textContent = solved.label;
-  } else if (data.time - lastGood > 500) {
-    tracked = result?.p ?? { ...rest };
-    $("stance").textContent = "Waiting for pose";
+  } else {
+    $("stance").textContent = "Tracking lost · pose held";
   }
   $("signal").textContent = take.playing
     ? "Loop · landmarks"
-    : solved
+    : !waiting
       ? "Tracking · " +
         (data.face ? "Face · " : "") +
         Math.round(performance.now() - data.time) +
         " ms"
-      : "Show face or body";
+      : lastGood > 0
+        ? "Pose held · searching"
+        : "Show face or body";
   if (display) drawOverlay(lastOverlay);
 }
 function drawOverlay(data) {
@@ -652,15 +765,17 @@ function drawOverlay(data) {
     });
   }
 }
-async function detect(now) {
+async function detect(now, preview = false) {
   if (!ready || busy || video.readyState < 2 || lastFrame === video.currentTime)
     return;
   if (sample && video.currentTime >= 6) {
     video.currentTime = 2;
     return;
   }
-  if (mode === "file" && video.currentTime < lastFrame - 0.05) resetTravel();
+  if (mode === "file" && video.currentTime < lastFrame - 0.05)
+    resetTravel(true);
   busy = true;
+  seekPending = false;
   lastFrame = video.currentTime;
   const mediaTime = lastFrame,
     frameEpoch = epoch;
@@ -678,6 +793,7 @@ async function detect(now) {
         image,
         time: now,
         mediaTime,
+        preview,
         epoch: frameEpoch,
         faceOnly:
           lab.active && !!$("film").value && $("faceMode").value !== "off",
@@ -708,6 +824,11 @@ window.addEventListener("pagehide", stop);
 async function run() {
   const rig = puppet(await load({ locateFile: () => wasm }));
   const view = await stage($("canvas"), rig);
+  previewFrame = () => {
+    pose = { ...tracked };
+    rig.reset(pose, settings);
+    view.feet.reset();
+  };
   view.drag(
     (s, lift, curl) => {
       if (paused) return;
@@ -794,6 +915,7 @@ async function run() {
       }
     }
     lab.active = active;
+    updateTake();
     if (active) $("compare").onchange();
     document.body.classList.toggle("lab-active", active);
     $("panes").hidden = $("labPanel").hidden = !active;
@@ -826,7 +948,8 @@ async function run() {
   }
   $("studioTab").onclick = () => workspace(false);
   $("faceTab").onclick = () => workspace(true);
-  $("compare").onchange = async () => {
+  $("compare").onchange = async (event) => {
+    if (event) $("compare").dataset.chosen = "yes";
     if ($("compare").value === "iris") {
       try {
         await view.prepareIris();
@@ -838,11 +961,13 @@ async function run() {
     }
     $("panes").classList.toggle("single", $("compare").value === "single");
     $("paneLeft").querySelector("span").textContent =
-      { soma: "SOMA", iris: "Iris" }[$("compare").value] || "Human · Direct";
+      { soma: "SOMA", iris: "Iris", source: "Source" }[$("compare").value] ||
+      "Human · Direct";
   };
   $("play").onclick = () => pause(!paused);
   function rewind() {
-    resetTravel();
+    const preserve = take.playing && !take.frames[0]?.data.face && lab.active;
+    resetTravel(preserve);
     portrait = null;
     switchCount = 0;
     lastGood = -Infinity;
@@ -851,6 +976,7 @@ async function run() {
     t = 0;
     manual = null;
     if (take.playing) processFrame(take.read(0));
+    if (preserve && waiting) return;
     pose = take.playing ? { ...tracked } : { ...rest };
     rig.reset(pose, settings);
     view.feet.reset();
@@ -886,7 +1012,7 @@ async function run() {
     rewind();
     let frame;
     while ((frame = take.read(seconds))) {
-      if (frame.epoch !== lastOverlay?.epoch) resetTravel();
+      if (frame.epoch !== lastOverlay?.epoch) resetTravel(true);
       processFrame(frame, false);
     }
     t = seconds;
@@ -946,6 +1072,7 @@ async function run() {
   function tick(now) {
     const elapsed = Math.min(0.08, (now - prev) / 1000) * (slow ? 0.5 : 1);
     prev = now;
+    if (paused && seekPending && !video.seeking) detect(now, true);
     if (!paused) {
       if (rig.tracking !== (mode !== "demo")) {
         rig.setTracking(mode !== "demo");
@@ -967,10 +1094,18 @@ async function run() {
           }
           let frame;
           while ((frame = take.read(t))) {
-            if (frame.epoch !== lastOverlay?.epoch) resetTravel();
+            if (frame.epoch !== lastOverlay?.epoch) resetTravel(true);
             processFrame(frame);
             refresh = true;
           }
+        }
+        // Keep processing source frames while the character is frozen. Do
+        // not let a delayed servo, gravity or easing change the displayed pose.
+        if (mode !== "demo" && waiting && !manual) {
+          rig.data.qvel.fill(0);
+          if (!held) t += dt;
+          carry -= dt;
+          continue;
         }
         if (refresh) {
           for (const key in pose) {
@@ -1050,11 +1185,12 @@ async function run() {
     $("hint").hidden = close || $("focus").value !== "auto";
     motion.depth = +$("depth").value / 100;
     motion.revision = revision;
-    motion.held = held || paused;
+    motion.held = held || paused || waiting;
     motion.trails = !close && mode !== "demo" && $("trails").checked;
     if ($("character").value !== "soma")
       motion.lab = lab.draw(pose, mode === "demo", mirror, now);
-    view.draw(pose, paused ? 0 : elapsed, motion);
+    showSource();
+    view.draw(pose, paused || waiting ? 0 : elapsed, motion);
     const readout = travel.calibrated
       ? "X " + motion.x.toFixed(2) + " · Z " + motion.z.toFixed(2) + " m"
       : "Finding origin…";

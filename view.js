@@ -411,6 +411,7 @@ export async function stage(host, rig) {
     paneCamera.updateProjectionMatrix();
     renderer.setScissorTest(true);
     for (const right of [false, true]) {
+      if (!right && lab.mode === "source") continue;
       mesh.visible = !right && compareSoma;
       if (iris) iris.scene.visible = !!compareIris && !right;
       human.mesh.visible = right || (!compareSoma && !compareIris);

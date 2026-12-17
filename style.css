@@ -867,3 +867,38 @@ body:not(.lab-active) #faceLibrary {
 .portrait #character:hover {
   color: #242930;
 }
+#clipSeek {
+  display: flex;
+  gap: 12px;
+  margin: 8px 0;
+  align-items: center;
+}
+#clipPosition {
+  white-space: nowrap;
+  font:
+    12px ui-monospace,
+    monospace;
+}
+#clipTime {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.lab-active .film .features label:has(#handsMode) {
+  display: none;
+}
+.lab-active .film .features {
+  display: flex;
+}
+.lab-active .film .features label {
+  width: 100%;
+}
+#sourceView {
+  position: absolute;
+  inset: 0;
+  width: 50%;
+  height: 100%;
+  background: #131619;
+  object-fit: contain;
+  pointer-events: none;
+}
