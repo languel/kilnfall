@@ -24,7 +24,7 @@ jobs:
       - run: npm run build
       - run: google-chrome --version
       - run: node pages-test.mjs
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main'
         with:
           path: dist
