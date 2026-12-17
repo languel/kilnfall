@@ -36,7 +36,9 @@ Gold markers and **Face** in the preview indicate face detection. **Motion → F
 
 In Camera or Video, **Hands → Auto** searches the whole frame when wrists are weak, close or crossed. For small visible hands it uses wrist crops, also retrying them after an empty full-frame search. Try **Full frame** for calls, **Wrist crops** for distant performers and **Off** for pose-only wrists. **Face → Auto** skips small faces, **Always** tries each frame and **Off** uses basic head motion. Off skips inference, but the models still load.
 
-Blue dots mark hand landmarks. Hand contribution reports the fraction of each solved wrist position supplied by a matched hand. Association uses the wrist estimate, elbow reach, recent hand location and handedness. Quality is a heuristic using pixel size, coverage and pose visibility. A hand location can correct the forearm when the shoulder and elbow are reliable. Depth is inferred. Occluded elbows, overlapping hands and mirrored recordings remain difficult.
+Blue dots mark hand landmarks. Hand contribution reports the fraction of each solved wrist position supplied by a matched hand. Association uses the wrist estimate, elbow reach, recent hand location and handedness. Quality is a heuristic using pixel size, coverage and pose visibility. A hand location can correct the forearm when the shoulder and elbow are reliable.
+
+**Estimate elbows** uses a confident wrist from pose or hand tracking when the elbow disappears and both shoulders remain visible. The solver preserves the puppet’s arm lengths and favors the last clear bend for up to 450 ms, then bends down and outward. Dashed amber arms and an asterisk beside the wrist weight mark these estimates. Turn this off to compare with relaxing the arm. Depth and bend direction are guesses. Overlapping hands, profile views and mirrored recordings remain difficult.
 
 **Motion → Confidence response** controls extra smoothing, softer drive and increased damping for uncertain channels. Zero restores the fixed response without disabling wrist correction.
 

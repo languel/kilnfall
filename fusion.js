@@ -1,3 +1,4 @@
+import { Vector3 as V } from "three";
 import { clamp, sides } from "./rig.js";
 const unit = (x) => clamp(x, 0, 1);
 const distance = (a, b, aspect) => Math.hypot((a.x - b.x) * aspect, a.y - b.y);
@@ -8,13 +9,12 @@ export function associate(image, w, hands, aspect, history, time) {
   const d = (a, b) => distance(a, b, aspect);
   const reach = clamp(d(image[11], image[12]) * 0.75, 0.11, 0.58);
   const candidates = hands.filter(
-    (h, j) =>
+    (h) =>
       h.size >= 6 &&
       h.wrist.x >= 0 &&
       h.wrist.x <= 1 &&
       h.wrist.y >= 0 &&
-      h.wrist.y <= 1 &&
-      !hands.slice(0, j).some((o) => d(h.wrist, o.wrist) < 0.017),
+      h.wrist.y <= 1,
   );
   function cost(i, h) {
     if (!h) return 0.82;
@@ -27,7 +27,7 @@ export function associate(image, w, hands, aspect, history, time) {
     // Unmirrored camera pixels. The hand model assumes selfie input.
     const sideWeight = unit((h.sideScore - 0.5) * 2);
     const continuity =
-      prev && time - prev.time < 290
+      prev && time >= prev.time && time - prev.time < 290
         ? Math.min(1.5, d(prev, h.wrist) / reach)
         : null;
     const span = d(elbow, h.wrist) / reach;
@@ -37,7 +37,9 @@ export function associate(image, w, hands, aspect, history, time) {
       proximity * vis ** 2 * 0.95 +
       side * sideWeight * 0.55 +
       (continuity === null ? 0 : continuity * 0.47) +
-      Math.max(0, span - 1.12) * w[13 + i].visibility * 0.82 +
+      (w[13 + i].visibility > 0.46
+        ? Math.max(0, span - 1.12) * w[13 + i].visibility * 0.82
+        : 0) +
       (vis < 0.48 ? 0.34 : 0)
     );
   }
@@ -45,7 +47,7 @@ export function associate(image, w, hands, aspect, history, time) {
     match = [];
   for (const a of [null, ...candidates])
     for (const b of [null, ...candidates]) {
-      if (a && a === b) continue;
+      if (a && b && d(a.wrist, b.wrist) < 0.017) continue;
       const score = cost(0, a) + cost(1, b);
       if (score < best) {
         best = score;
@@ -54,7 +56,51 @@ export function associate(image, w, hands, aspect, history, time) {
     }
   return match;
 }
-export function fuseWrists(data, w, history) {
+// The wrist constrains a circle of possible elbows. Choose a bend toward
+// the last measured elbow, fading to a down-and-out bend in camera space.
+// Only the wrist's screen position is observed. Depth remains approximate.
+function estimateArm(w, image, i, wrist, quality, scale, aspect, memory, time) {
+  const shoulder = w[11 + i],
+    origin = image[11 + i];
+  const upper = 0.289,
+    lower = 0.27;
+  const recent =
+    time >= memory.measuredAt ? unit(1 - (time - memory.measuredAt) / 450) : 0;
+  const target = new V(
+    (wrist.x - origin.x) * aspect * scale,
+    (wrist.y - origin.y) * scale,
+    -0.19,
+  );
+  if (target.length() > 0.73) return null;
+  if (recent && memory.depth != null)
+    target.z += recent * (memory.depth - target.z);
+  const reach = clamp(target.length(), 0.175, upper + lower - 0.005);
+  const axis = target.normalize();
+  if (!axis.lengthSq()) return null;
+  const along = (upper * upper - lower * lower + reach * reach) / (2 * reach);
+  const radius = Math.sqrt(upper * upper - along * along);
+  const pole = new V(i ? -0.52 : 0.52, 1, 0.15).normalize();
+  if (recent) pole.lerp(memory.bend, recent);
+  pole.addScaledVector(axis, -pole.dot(axis));
+  if (pole.lengthSq() < 0.001)
+    pole.set(Math.abs(axis.z) > 0.9 ? 1 : 0, 0, 1).cross(axis);
+  const bend = pole.setLength(radius).addScaledVector(axis, along);
+  const end = axis.multiplyScalar(reach);
+  const confidence = Math.min(shoulder.visibility, 0.48 + quality * 0.17);
+  for (const k of ["x", "y", "z"]) {
+    w[13 + i][k] = shoulder[k] + bend[k];
+    w[15 + i][k] = shoulder[k] + end[k];
+  }
+  w[13 + i].visibility = confidence;
+  w[15 + i].visibility = quality;
+  const project = (v) => ({
+    x: origin.x + v.x / (aspect * scale),
+    y: origin.y + v.y / scale,
+  });
+  return [origin, project(bend), project(end)];
+}
+
+export function fuseWrists(data, w, history, estimate = true) {
   const { image, hands = [], aspect, time = 0 } = data;
   const found = associate(image, w, hands, aspect, history, time);
   const span = distance(image[11], image[12], aspect);
@@ -69,18 +115,61 @@ export function fuseWrists(data, w, history) {
       joint = w[15 + i],
       elbow = w[13 + i];
     const status = (stats[i] = { pose: joint.visibility, hand: 0, weight: 0 });
-    if (!hand) continue;
-    history[i] = { ...hand.wrist, time };
-    const visible =
-      hand.points.filter((v) => v.x >= 0 && v.x <= 1 && v.y >= 0 && v.y <= 1)
-        .length / 21;
-    const quality = unit((hand.size - 4) / 25) * visible;
-    status.hand = quality;
-    found[i] = { ...hand, quality };
-    if (elbow.visibility < 0.4 || w[11 + i].visibility < 0.4 || quality < 0.26)
-      continue;
-    const strength = quality ** 2 / (quality ** 2 + 3 * joint.visibility ** 2);
+    const shoulder = w[11 + i],
+      memory = (history[i] ??= {});
+    if (shoulder.visibility > 0.6 && elbow.visibility > 0.66) {
+      memory.bend = new V().subVectors(elbow, shoulder).normalize();
+      memory.measuredAt = time;
+      memory.depth =
+        joint.visibility > 0.65
+          ? clamp(joint.z - shoulder.z, -0.48, -0.08)
+          : null;
+    }
+    if (hand) {
+      const visible =
+        hand.points.filter((v) => v.x >= 0 && v.x <= 1 && v.y >= 0 && v.y <= 1)
+          .length / 21;
+      status.hand = unit((hand.size - 4) / 25) * visible;
+      found[i] = { ...hand, quality: status.hand };
+      if (status.hand >= 0.4) Object.assign(memory, hand.wrist, { time });
+    }
+    if (shoulder.visibility <= 0.46) continue;
+    const quality = status.hand;
+    const strength = quality
+      ? quality ** 2 / (quality ** 2 + 3 * joint.visibility ** 2)
+      : 0;
     const alpha = unit(strength * quality * 1.28);
+    if (elbow.visibility <= 0.46) {
+      if (
+        !estimate ||
+        span < 0.055 ||
+        w[12 - i].visibility <= 0.46 ||
+        Math.max(quality, joint.visibility) < 0.6
+      )
+        continue;
+      const raw = image[15 + i];
+      const weight = quality < 0.4 ? 0 : joint.visibility <= 0.46 ? 1 : alpha;
+      const wrist = weight
+        ? {
+            x: raw.x + weight * (hand.wrist.x - raw.x),
+            y: raw.y + weight * (hand.wrist.y - raw.y),
+          }
+        : raw;
+      status.estimate = estimateArm(
+        w,
+        image,
+        i,
+        wrist,
+        Math.max(quality, joint.visibility),
+        scale,
+        aspect,
+        memory,
+        time,
+      );
+      if (status.estimate) status.weight = weight;
+      continue;
+    }
+    if (quality < 0.26) continue;
     const e = image[13 + i];
     let x = (hand.wrist.x - e.x) * aspect * scale,
       y = (hand.wrist.y - e.y) * scale;

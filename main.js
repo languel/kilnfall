@@ -261,7 +261,7 @@ async function source(type, file) {
         startFile = false;
         video.play().catch(() => {});
       }
-      lastOverlay = data;
+
       $("featuresStatus").textContent =
         "Hands · " +
         data.handSource +
@@ -274,20 +274,20 @@ async function source(type, file) {
         $("mirror").checked,
         tracked,
         wristHistory,
+        $("elbows").checked,
       );
       const wrists = solved?.stats || [];
+      lastOverlay = { ...data, arms: wrists.map((v) => v.estimate) };
       $("weights").textContent = wrists.length
         ? "Hand contribution · " +
           ["L", "R"]
-            .map(
-              (s, j) =>
-                s +
-                " " +
-                Math.round(
-                  100 * wrists[$("mirror").checked ? 1 - j : j].weight,
-                ) +
-                "%",
-            )
+            .map((s, j) => {
+              const { weight, estimate } =
+                wrists[$("mirror").checked ? 1 - j : j];
+              return (
+                s + " " + Math.round(100 * weight) + "%" + (estimate ? "*" : "")
+              );
+            })
             .join(" / ")
         : "";
       confidence = solved?.confidence || {};
@@ -317,7 +317,7 @@ async function source(type, file) {
           Math.round(lastGood - data.time) +
           " ms"
         : "Show face or body";
-      drawOverlay(data);
+      drawOverlay(lastOverlay);
     };
     worker.postMessage("init");
   } catch (e) {
@@ -373,6 +373,8 @@ function drawOverlay(data) {
       for (let j = 1; j < chain.length; j++) {
         const a = chain[j - 1],
           b = chain[j];
+        if (data.arms?.[0] && (a === 13 || b === 13)) continue;
+        if (data.arms?.[1] && (a === 14 || b === 14)) continue;
         if (Math.min(data.image[a].visibility, data.image[b].visibility) < 0.46)
           continue;
         c.beginPath();
@@ -382,6 +384,16 @@ function drawOverlay(data) {
       }
     }
 
+  c.save();
+  c.strokeStyle = "#ffb454";
+  c.setLineDash([canvas.height * 0.018, canvas.height * 0.012]);
+  for (const arm of data.arms || []) {
+    if (!arm) continue;
+    c.beginPath();
+    for (const pt of arm) c.lineTo(pt.x * canvas.width, pt.y * canvas.height);
+    c.stroke();
+  }
+  c.restore();
   if ($("trails").checked) {
     travel.ankles.forEach((path, i) => {
       if (!path.length) return;

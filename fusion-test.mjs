@@ -53,3 +53,45 @@ assert.ok(response("curl", 70, 0.1, 1).uncertainty > 0.7);
 console.log(
   "Crossed wrists, ambiguous identity and confidence response passed",
 );
+
+const hidden = structuredClone(data);
+for (const id of [13, 14]) hidden.image[id].y = 1.2;
+const recovered = solveInput(hidden, false, rest);
+for (const s of ["L", "R"]) {
+  assert.ok(recovered.p[s + "curl"] > 45 && recovered.p[s + "curl"] <= 145);
+  assert.ok(
+    recovered.confidence[s + "lift"] > 0.46 &&
+      recovered.confidence[s + "lift"] < 0.7,
+  );
+}
+const raw = structuredClone(pose);
+raw[13].visibility = raw[14].visibility = 0;
+const masked = fuseWrists(hidden, raw, history);
+const length = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+for (const i of [0, 1]) {
+  assert.ok(Math.abs(length(raw[11 + i], raw[13 + i]) - 0.289) < 1e-6);
+  assert.ok(Math.abs(length(raw[13 + i], raw[15 + i]) - 0.27) < 1e-6);
+  assert.ok(
+    Math.abs(masked.stats[i].estimate[2].x - [left, right][i].wrist.x) < 1e-6,
+  );
+}
+const single = { ...hidden, hands: [left] };
+const mirror = solveInput(single, true, rest);
+assert.ok(mirror.confidence.Rlift > 0.46 && !mirror.confidence.Llift);
+assert.equal(solveInput(single, true, rest, [], false).confidence.Rlift, 0);
+assert.equal(
+  solveInput({ ...hidden, hands: [uncertain] }, false, rest).confidence.Llift,
+  0,
+);
+assert.equal(
+  solveInput({ ...hidden, hands: [{ ...left, size: 8 }] }, false, rest)
+    .confidence.Llift,
+  0,
+);
+const visibleWrist = structuredClone(hidden);
+visibleWrist.image[15].visibility = visibleWrist.pose[15].visibility = 1;
+visibleWrist.hands = [];
+assert.ok(solveInput(visibleWrist, false, rest).stats[0].estimate);
+visibleWrist.image[11].visibility = 0;
+assert.equal(solveInput(visibleWrist, false, rest), null);
+console.log("Cropped elbows, reach limits, wrist-only input and mirror passed");

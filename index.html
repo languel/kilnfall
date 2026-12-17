@@ -100,8 +100,13 @@
             <div id="featuresStatus"></div>
             <div
               id="weights"
-              title="Fraction of each wrist position supplied by the hand tracker, after matching and visibility checks."
+              title="Fraction of each wrist position supplied by the hand tracker, after matching and visibility checks. An asterisk marks an estimated elbow."
             ></div>
+            <label
+              title="If an elbow disappears, use the shoulders, a reliable wrist and the last visible bend to estimate it. Dashed amber lines show estimates."
+            >
+              Estimate elbows<input type="checkbox" id="elbows" checked />
+            </label>
             <label
               >Scene motion<input type="checkbox" id="travel" checked
             /></label>

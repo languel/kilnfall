@@ -5,7 +5,13 @@ import { expression } from "./face.js";
 import { handTargets } from "./hands.js";
 
 // World points may be confident even when the joint lies outside the frame.
-export function solveInput(data, mirror, previous, history = []) {
+export function solveInput(
+  data,
+  mirror,
+  previous,
+  history = [],
+  estimate = true,
+) {
   const { pose, image, face } = data;
   const w = pose?.map((v, i) => {
     const a = image[i];
@@ -19,7 +25,7 @@ export function solveInput(data, mirror, previous, history = []) {
   const hips = ok(23, 24),
     shoulders = ok(11, 12);
   const { found, stats } = w
-    ? fuseWrists(data, w, history)
+    ? fuseWrists(data, w, history, estimate)
     : { found: [], stats: [] };
   let p = w && retarget(w, mirror, previous);
   if (p) handTargets(p, w, image, data.hands || [], data.aspect, mirror, found);
