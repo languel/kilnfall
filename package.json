@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5193 --strictPort",
     "build": "vite build --base=./",
-    "test": "node test.mjs && node constraint-test.mjs && node fusion-test.mjs && node take-test.mjs",
+    "test": "node test.mjs && node constraint-test.mjs && node fusion-test.mjs && node take-test.mjs && node digit-test.mjs",
     "prepare": "node assets.mjs"
   },
   "dependencies": {

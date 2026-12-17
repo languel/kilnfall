@@ -1,3 +1,4 @@
+import { fingerKeys } from "./digits.js";
 import { Vector3 as V } from "three";
 import { clamp, sides } from "./rig.js";
 const unit = (x) => clamp(x, 0, 1);
@@ -100,6 +101,23 @@ function estimateArm(w, image, i, wrist, quality, scale, aspect, memory, time) {
   return [origin, project(bend), project(end)];
 }
 
+export function handQuality(hand) {
+  const visible =
+    hand.points.filter((v) => v.x >= 0 && v.x <= 1 && v.y >= 0 && v.y <= 1)
+      .length / 21;
+  return unit((hand.size - 4) / 25) * visible;
+}
+export function independentHands(hands = []) {
+  const found = [];
+  for (const h of hands) {
+    if (h.sideScore < 0.72) continue;
+    const i = h.side === "Right" ? 0 : 1;
+    const quality = handQuality(h);
+    if (quality > Math.max(0.25, found[i]?.quality || 0))
+      found[i] = { ...h, quality };
+  }
+  return found;
+}
 export function fuseWrists(data, w, history, estimate = true) {
   const { image, hands = [], aspect, time = 0 } = data;
   const found = associate(image, w, hands, aspect, history, time);
@@ -126,10 +144,7 @@ export function fuseWrists(data, w, history, estimate = true) {
           : null;
     }
     if (hand) {
-      const visible =
-        hand.points.filter((v) => v.x >= 0 && v.x <= 1 && v.y >= 0 && v.y <= 1)
-          .length / 21;
-      status.hand = unit((hand.size - 4) / 25) * visible;
+      status.hand = handQuality(hand);
       found[i] = { ...hand, quality: status.hand };
       if (status.hand >= 0.4) Object.assign(memory, hand.wrist, { time });
     }
@@ -229,6 +244,7 @@ export function reliability(w, face, mirror, found) {
     for (const k of ["hip", "spread"]) q[s + k] = leg;
     for (const k of ["knee", "twist", "toe", "footYaw"]) q[s + k] = knee;
     for (const k of [
+      ...fingerKeys,
       "finger0",
       "finger1",
       "finger2",
@@ -251,7 +267,7 @@ export function reliability(w, face, mirror, found) {
 export function response(key, ms, confidence, adapt) {
   const uncertainty = adapt * (1 - unit(confidence)) ** 2;
   const base = /finger|swing|across|confidence/.test(key)
-    ? Math.max(ms, 95)
+    ? Math.max(28, Math.min(ms, 75))
     : /blink|jaw|smile|pucker|brow/.test(key)
       ? Math.min(ms, 32)
       : ms;

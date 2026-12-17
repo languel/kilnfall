@@ -1,3 +1,9 @@
+import {
+  measureDigits,
+  digitRotations,
+  palmFrame,
+  fingerKeys,
+} from "./digits.js";
 import { Vector3 as V, Quaternion as Q } from "three";
 import { rad, clamp, sides } from "./rig.js";
 
@@ -49,14 +55,21 @@ export function handTargets(
   sides.forEach((s, j) => {
     const i = mirror ? 1 - j : j;
     const get = (k) => vec(w[k + i], mirror);
-    const valid = (...ids) => ids.every((k) => w[k + i].visibility > 0.5);
+    const valid = (...ids) => ids.every((k) => w?.[k + i].visibility > 0.5);
     let palm,
       across,
       weight = 0,
       fingers = [0, 0, 0, 0, 0];
+    for (const key of fingerKeys) p[s + key] = 0;
     if (found[i]) {
       const h = found[i].world.map((v) => vec(v, mirror));
       fingers = curls(h);
+      const digits = measureDigits(h, j ? -1 : 1, found[i].points);
+      digits.forEach((angles, k) => {
+        if (!angles) return;
+        for (const [key, val] of Object.entries(angles))
+          p[s + "finger" + k + key] = val;
+      });
       palm = h[9].clone().sub(h[0]);
       across = h[5].clone().sub(h[17]);
       weight = found[i].quality ?? 1;
@@ -135,8 +148,21 @@ export function handRig(bind) {
       }
     });
     for (const [k, base] of [1, 6, 11, 16, 21].entries()) {
+      const orient = digitRotations(
+        palmFrame(
+          bind[wrist],
+          bind[wrist + 6],
+          bind[wrist + 11],
+          bind[wrist + 21],
+          sign,
+        ),
+        bind.slice(wrist + base, wrist + base + 4),
+        k,
+      );
+      const key = s + "finger" + k;
       for (let m = 0; m < 3; m++) {
         joints.set(wrist + base + m, (q, p, c) => {
+          const original = q.clone();
           const mix = (c.gesture / 100) * p[s + "confidence"];
           const bend = ratio(
             (((1 - mix) * c.relax) / 100) * [0.58, 0.68, 0.88, 1.08, 1.24][k] +
@@ -162,6 +188,8 @@ export function handRig(bind) {
             const degrees = bend * [60, 79, 43][m] - [6, 9, 4][m];
             q.multiply(new Q().setFromAxisAngle(flex, rad * degrees));
           }
+          const detail = ((c.detail ?? 100) / 100) * mix * p[key + "Trust"];
+          if (detail > 0) q.slerp(original.multiply(orient(m, p, key)), detail);
         });
       }
     }

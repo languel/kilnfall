@@ -1,3 +1,4 @@
+import { fingerKeys } from "./digits.js";
 // Metres, radians, Y up. All hinge angles are relative to the standing pose.
 export const dt = 1 / 240,
   rad = Math.PI / 180;
@@ -26,6 +27,7 @@ for (const s of sides)
     [s + "confidence"]: 0,
     ...Object.fromEntries(
       [
+        ...fingerKeys,
         "finger0",
         "finger1",
         "finger2",

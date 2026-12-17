@@ -18,11 +18,21 @@ export async function stage(host, rig) {
   const orbit = new OrbitControls(cam, renderer.domElement);
   orbit.enablePan = true;
   orbit.minZoom = 0.64;
-  orbit.maxZoom = 6;
+  orbit.maxZoom = 16;
   orbit.maxPolarAngle = 1.57;
   orbit.minPolarAngle = 0.28;
-  let portrait = false;
+  let portrait = false,
+    focus = "auto";
   function home(side = false) {
+    if (focus !== "auto") {
+      const x = focus === "L" ? 1 : focus === "R" ? -1 : 0;
+      orbit.target.set(0, 1, 0);
+      cam.position.set(side ? 5 : x * 3, 1, side ? 0 : 5);
+      cam.zoom = x ? 8 : 6;
+      cam.updateProjectionMatrix();
+      orbit.update();
+      return;
+    }
     if (portrait) {
       orbit.target.set(0, 1.53, -0.03);
       cam.position.set(side ? 5 : 0, 1.58, side ? 0 : 5);
@@ -318,6 +328,17 @@ export async function stage(host, rig) {
       });
       lines.needsUpdate = true;
     }
+    if (focus !== "auto") {
+      const target =
+        focus === "face"
+          ? points[9]
+              .clone()
+              .lerp(points[10], 0.5)
+              .add(new V(0, -0.035, 0))
+          : points[focus === "L" ? 25 : 53];
+      cam.position.add(target.clone().sub(orbit.target));
+      orbit.target.copy(target);
+    }
     orbit.update();
     renderer.render(scene, cam);
   }
@@ -386,5 +407,15 @@ export async function stage(host, rig) {
       hit = null;
     });
   }
-  return { home, draw, overlay, drag, feet };
+  return {
+    home,
+    draw,
+    overlay,
+    drag,
+    feet,
+    focus(value) {
+      focus = value;
+      home();
+    },
+  };
 }

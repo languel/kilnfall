@@ -1,4 +1,4 @@
-import { fuseWrists, reliability } from "./fusion.js";
+import { fuseWrists, reliability, independentHands } from "./fusion.js";
 import { rest } from "./rig.js";
 import { retarget } from "./motion.js";
 import { expression } from "./face.js";
@@ -26,11 +26,12 @@ export function solveInput(
     shoulders = ok(11, 12);
   const { found, stats } = w
     ? fuseWrists(data, w, history, estimate)
-    : { found: [], stats: [] };
+    : { found: independentHands(data.hands), stats: [] };
   let p = w && retarget(w, mirror, previous);
-  if (p) handTargets(p, w, image, data.hands || [], data.aspect, mirror, found);
-  else if (face) p = { ...rest };
-  else return null;
+  const handOnly = !p && !face && found.some(Boolean);
+  if (!p && !face && !handOnly) return null;
+  if (!p) p = { ...rest };
+  handTargets(p, w, image, data.hands || [], data.aspect, mirror, found);
   const eyes = face?.points?.slice(1, 3);
   const pixels = eyes
     ? Math.hypot((eyes[0].x - eyes[1].x) * data.aspect, eyes[0].y - eyes[1].y) *
@@ -56,7 +57,9 @@ export function solveInput(
       ? "Shoulders tracked"
       : face
         ? "Face tracked"
-        : "Partial pose";
+        : handOnly
+          ? "Hands tracked"
+          : "Partial pose";
   return {
     p,
     label,

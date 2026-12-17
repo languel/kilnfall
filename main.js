@@ -392,6 +392,21 @@ function drawOverlay(data) {
     c.translate(-box.x * width, -box.y * height);
   } else if (sample) c.drawImage(video, ...crop(), 0, 0, width, height);
   for (const h of data.hands || []) {
+    c.strokeStyle = "#53caff";
+    c.lineWidth = take.playing ? 1.8 / zoom : height * 0.002;
+    for (const chain of [
+      [0, 1, 2, 3, 4],
+      [0, 5, 6, 7, 8],
+      [5, 9, 10, 11, 12],
+      [9, 13, 14, 15, 16],
+      [13, 17, 18, 19, 20],
+      [17, 0],
+    ]) {
+      c.beginPath();
+      for (const i of chain)
+        c.lineTo(h.points[i].x * width, h.points[i].y * height);
+      c.stroke();
+    }
     c.fillStyle = "#53caff";
     for (const a of h.points) {
       c.beginPath();
@@ -550,6 +565,7 @@ async function run() {
     },
     () => (manual = null),
   );
+  $("focus").onchange = () => view.focus($("focus").value);
   $("home").onclick = () => view.home();
   $("side").onclick = () => view.home(true);
   $("bones").onclick = () => {
@@ -763,8 +779,8 @@ async function run() {
               (s, i) =>
                 (i ? "Right" : "Left") +
                 " · " +
-                (tracked[s + "confidence"] > 0.8
-                  ? "detected"
+                (tracked[s + "finger2Trust"] > 0
+                  ? "21 points"
                   : tracked[s + "confidence"]
                     ? "estimated"
                     : "rest"),

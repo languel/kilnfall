@@ -555,3 +555,15 @@ label:has(#mirror) {
   height: 5px;
   accent-color: var(--hot);
 }
+
+#focus {
+  pointer-events: auto;
+  border: 1px solid #d7d8d1;
+  background: #fdfdf9ea;
+  margin-top: 12px;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+  border-radius: 8px;
+}

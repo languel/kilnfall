@@ -188,7 +188,11 @@ self.onmessage = async ({ data }) => {
       lastSource = source;
       lastEpoch = data.epoch;
     }
-    if (handDetector && source !== "off" && data.time - handsAt >= 48) {
+    if (
+      handDetector &&
+      source !== "off" &&
+      data.time - handsAt >= (source === "full" ? 30 : 48)
+    ) {
       try {
         fallback = false;
         if (source === "full") {

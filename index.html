@@ -35,6 +35,16 @@
             <div class="mono">
               01 &nbsp; / &nbsp; <span id="stance">Planted stance</span>
             </div>
+            <select
+              id="focus"
+              aria-label="Camera framing"
+              title="Follow a hand or the face closely. Drag to orbit. Auto returns to the source framing."
+            >
+              <option value="auto">Auto view</option>
+              <option value="face">Face</option>
+              <option value="L">Left hand</option>
+              <option value="R">Right hand</option>
+            </select>
           </div>
           <div class="tools">
             <button title="Show skeleton" id="bones" aria-pressed="false">

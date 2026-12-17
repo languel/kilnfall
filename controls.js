@@ -87,11 +87,20 @@ const groups = {
   ],
   Hands: [
     [
+      "detail",
+      "Joint detail",
+      0,
+      100,
+      100,
+      "%",
+      "Follow each MediaPipe knuckle, fingertip and thumb angle independently. Lower to blend toward a single curl per finger. Weak detections fall back automatically.",
+    ],
+    [
       "gesture",
       "Gesture influence",
       0,
       100,
-      78,
+      100,
       "%",
       "Blends estimated finger curl into the resting hand. Weak detections fade toward a relaxed pose.",
     ],
