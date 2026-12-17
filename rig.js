@@ -157,10 +157,10 @@ export function puppet(mj) {
         (goal[i] = clamp((cmd[name] || 0) * rad, min, max)),
     );
   }
-  function reset() {
+  function reset(initial = rest, settings) {
     mj.mj_resetData(model, data);
     data.eq_active.fill(tracking ? 0 : 1);
-    target(rest);
+    target(initial, settings);
     data.qpos.set(goal);
     mj.mj_forward(model, data);
   }

@@ -80,6 +80,38 @@
                 >Connecting…</span
               ><button id="stop">Stop input</button>
             </div>
+            <div id="take">
+              <div class="row">
+                <button
+                  id="record"
+                  disabled
+                  title="Keep up to 12 seconds of landmarks in this tab. No audio or video is recorded."
+                >
+                  Record motion
+                </button>
+                <button
+                  id="speed"
+                  hidden
+                  title="Play the simulation at half speed"
+                  aria-pressed="false"
+                >
+                  ½ speed
+                </button>
+                <span id="takeTime">12 s max</span>
+                <button
+                  id="clearTake"
+                  hidden
+                  title="Discard this take and return to the source"
+                >
+                  Clear
+                </button>
+              </div>
+              <progress
+                id="timeline"
+                hidden
+                aria-label="Take position"
+              ></progress>
+            </div>
             <div class="features">
               <label
                 >Hands<select id="handsMode">

@@ -241,6 +241,10 @@ export function initControls() {
       el.value = el.defaultValue;
       el.oninput();
     });
+  for (const el of [$("elbows").parentElement, $("weights")]) {
+    help(el, el.title);
+    el.removeAttribute("title");
+  }
   help(
     $("travel").parentElement,
     "Move across the floor from the first reliable pose. Turn off to stay in place. Camera motion can look like travel.",

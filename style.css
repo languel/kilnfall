@@ -511,3 +511,47 @@ label:has(#mirror) {
   margin-top: 8px;
   line-height: 1.4;
 }
+
+#monitor.replay video {
+  visibility: hidden;
+}
+#take .row {
+  gap: 5px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+#take button {
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+}
+#take button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#record::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--hot);
+}
+#take.active #record,
+#speed[aria-pressed="true"] {
+  color: #ac341d;
+  background: #fff2ec;
+  border-color: #e9a694;
+}
+#take.active #record::before {
+  border-radius: 1px;
+}
+#takeTime {
+  color: var(--muted);
+  margin-left: auto;
+}
+#timeline {
+  display: block;
+  margin-top: 7px;
+  width: 100%;
+  height: 5px;
+  accent-color: var(--hot);
+}

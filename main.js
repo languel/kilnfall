@@ -1,3 +1,4 @@
+import { Take, limit, framing } from "./take.js";
 import { response } from "./fusion.js";
 import { travelTracker, trailColors } from "./travel.js";
 import { solveInput, portraitAnchor } from "./input.js";
@@ -66,7 +67,8 @@ function hold(on) {
   $("hold").textContent = on ? "Release" : "Hold pose";
   $("hold").setAttribute("aria-pressed", on);
   if (on) video.pause();
-  else if (mode === "camera" && video.srcObject) video.play().catch(() => {});
+  else if (!take.playing && mode === "camera" && video.srcObject)
+    video.play().catch(() => {});
   pause(false);
 }
 $("hold").onclick = () => hold(!held);
@@ -130,13 +132,48 @@ let worker,
   lastFrame = -1,
   lastGood = 0,
   session = 0;
+const take = new Take();
+let slow = false,
+  loopTake;
+function updateTake() {
+  const active = take.recording || take.playing;
+  $("take").classList.toggle("active", take.recording);
+  $("record").hidden = take.playing;
+  $("record").textContent = take.recording ? "Loop take" : "Record motion";
+  $("record").disabled =
+    !ready || (take.recording ? !take.ready : held || paused);
+  $("speed").hidden = !take.playing;
+  $("timeline").hidden = $("clearTake").hidden = !active;
+  $("monitor").classList.toggle("replay", take.playing);
+  $("handsMode").disabled = $("faceMode").disabled = active;
+  updateTime();
+}
+function updateTime() {
+  const { duration, playing, recording } = take;
+  const position = playing ? Math.min(duration, t) : duration;
+  $("timeline").max = playing ? duration : limit;
+  $("timeline").value = position;
+  $("takeTime").textContent = playing
+    ? position.toFixed(1) + " / " + duration.toFixed(1) + " s"
+    : recording
+      ? position.toFixed(1) + " / " + limit + " s"
+      : limit + " s max";
+}
+function clearTake() {
+  take.clear();
+  slow = false;
+  $("speed").setAttribute("aria-pressed", false);
+  updateTake();
+}
 function pause(on) {
   paused = on;
+  if (take.recording && (paused || held)) take.lastTime = null;
+  updateTake();
   $("play").innerHTML = '<i data-lucide="' + (on ? "play" : "pause") + '"></i>';
   icons();
   $("play").title = on ? "Resume simulation" : "Pause simulation";
   $("state").textContent = on ? "Paused" : held ? "Holding pose" : "Running";
-  if (mode === "file" && video.src)
+  if (!take.playing && mode === "file" && video.src)
     on || held ? video.pause() : video.play().catch(() => {});
 }
 function stop() {
@@ -158,6 +195,7 @@ function stop() {
   if (url) URL.revokeObjectURL(url);
   url = null;
   ready = busy = false;
+  clearTake();
   lastFrame = -1;
   lastGood = 0;
   tracked = { ...rest };
@@ -253,90 +291,114 @@ async function source(type, file) {
       }
       if (data.ready) {
         ready = true;
+        updateTake();
         return;
       }
       busy = false;
-      if (held || data.epoch !== epoch) return;
+      if (held || paused || take.playing || data.epoch !== epoch) return;
       if (startFile && !paused) {
         startFile = false;
         video.play().catch(() => {});
       }
 
-      $("featuresStatus").textContent =
-        "Hands · " +
-        data.handSource +
-        " (" +
-        data.hands.length +
-        ")   /   Face · " +
-        data.faceSource;
-      const solved = solveInput(
-        data,
-        $("mirror").checked,
-        tracked,
-        wristHistory,
-        $("elbows").checked,
-      );
-      const wrists = solved?.stats || [];
-      lastOverlay = { ...data, arms: wrists.map((v) => v.estimate) };
-      $("weights").textContent = wrists.length
-        ? "Hand contribution · " +
-          ["L", "R"]
-            .map((s, j) => {
-              const { weight, estimate } =
-                wrists[$("mirror").checked ? 1 - j : j];
-              return (
-                s + " " + Math.round(100 * weight) + "%" + (estimate ? "*" : "")
-              );
-            })
-            .join(" / ")
-        : "";
-      confidence = solved?.confidence || {};
-      if (solved) {
-        if (solved.portrait === portrait) switchCount = 0;
-        else if (portrait === null || ++switchCount >= 6) {
-          anchor.reset();
-          portrait = solved.portrait;
-          switchCount = 0;
-          travel.reset();
-          revision++;
-        }
-        if (solved.travel && !portrait)
-          travel.observe(data.image, data.pose, data.aspect, data.mediaTime);
-        if (portrait && solved.portrait)
-          anchor.apply(solved, data, $("mirror").checked, performance.now());
-        tracked = solved.p;
-        lastGood = performance.now();
-        $("stance").textContent = solved.label;
-      } else if (performance.now() - lastGood > 500) {
-        tracked = { ...rest };
-        $("stance").textContent = "Waiting for pose";
+      if (take.recording) {
+        if (take.append(data)) return loopTake();
+        $("record").disabled = !take.ready;
+        updateTime();
       }
-      $("signal").textContent = solved
-        ? "Tracking · " +
-          (data.face ? "Face · " : "") +
-          Math.round(lastGood - data.time) +
-          " ms"
-        : "Show face or body";
-      drawOverlay(lastOverlay);
+      processFrame(data);
     };
     worker.postMessage("init");
   } catch (e) {
     if (id === session) issue(e.message);
   }
 }
+function processFrame(data) {
+  $("featuresStatus").textContent =
+    "Hands · " +
+    data.handSource +
+    " (" +
+    data.hands.length +
+    ")   /   Face · " +
+    data.faceSource;
+  const solved = solveInput(
+    data,
+    $("mirror").checked,
+    tracked,
+    wristHistory,
+    $("elbows").checked,
+  );
+  const wrists = solved?.stats || [];
+  lastOverlay = { ...data, arms: wrists.map((v) => v.estimate) };
+  $("weights").textContent = wrists.length
+    ? "Hand contribution · " +
+      ["L", "R"]
+        .map((s, j) => {
+          const { weight, estimate } = wrists[$("mirror").checked ? 1 - j : j];
+          return (
+            s + " " + Math.round(100 * weight) + "%" + (estimate ? "*" : "")
+          );
+        })
+        .join(" / ")
+    : "";
+  confidence = solved?.confidence || {};
+  if (solved) {
+    if (solved.portrait === portrait) switchCount = 0;
+    else if (portrait === null || ++switchCount >= 6) {
+      anchor.reset();
+      portrait = solved.portrait;
+      switchCount = 0;
+      travel.reset();
+      revision++;
+    }
+    if (solved.travel && !portrait)
+      travel.observe(data.image, data.pose, data.aspect, data.mediaTime);
+    if (portrait && solved.portrait)
+      anchor.apply(solved, data, $("mirror").checked, data.time);
+    tracked = solved.p;
+    lastGood = data.time;
+    $("stance").textContent = solved.label;
+  } else if (data.time - lastGood > 500) {
+    tracked = { ...rest };
+    $("stance").textContent = "Waiting for pose";
+  }
+  $("signal").textContent = take.playing
+    ? "Loop · landmarks"
+    : solved
+      ? "Tracking · " +
+        (data.face ? "Face · " : "") +
+        Math.round(performance.now() - data.time) +
+        " ms"
+      : "Show face or body";
+  drawOverlay(lastOverlay);
+}
 function drawOverlay(data) {
-  canvas.width = sample ? crop()[2] : video.videoWidth;
-  canvas.height = sample ? crop()[3] : video.videoHeight;
+  const { height } = data,
+    width = Math.round(height * data.aspect);
+  canvas.width = take.playing ? 600 : width;
+  canvas.height = take.playing ? 480 : height;
   const c = canvas.getContext("2d");
-  if (sample) c.drawImage(video, ...crop(), 0, 0, canvas.width, canvas.height);
+  let zoom = 1;
+  if (take.playing) {
+    const box = take.bounds;
+    zoom =
+      0.83 *
+      Math.min(
+        canvas.width / (box.width * width),
+        canvas.height / (box.height * height),
+      );
+    c.translate(canvas.width / 2, canvas.height / 2);
+    c.scale(zoom, zoom);
+    c.translate(-box.x * width, -box.y * height);
+  } else if (sample) c.drawImage(video, ...crop(), 0, 0, width, height);
   for (const h of data.hands || []) {
     c.fillStyle = "#53caff";
     for (const a of h.points) {
       c.beginPath();
       c.arc(
-        a.x * canvas.width,
-        a.y * canvas.height,
-        canvas.height * 0.004,
+        a.x * width,
+        a.y * height,
+        take.playing ? 3 / zoom : height * 0.004,
         0,
         Math.PI * 2,
       );
@@ -348,9 +410,9 @@ function drawOverlay(data) {
     for (const a of data.face.points) {
       c.beginPath();
       c.arc(
-        a.x * canvas.width,
-        a.y * canvas.height,
-        canvas.height * 0.006,
+        a.x * width,
+        a.y * height,
+        take.playing ? 4 / zoom : height * 0.006,
         0,
         Math.PI * 2,
       );
@@ -358,17 +420,28 @@ function drawOverlay(data) {
     }
   }
   c.strokeStyle = "#abffdc";
-  c.lineWidth = canvas.width / 240;
-  const point = (i) => [
-    data.image[i].x * canvas.width,
-    data.image[i].y * canvas.height,
-  ];
+  c.lineWidth = take.playing ? 3 / zoom : width / 240;
+  c.lineCap = "round";
+  const point = (i) => [data.image[i].x * width, data.image[i].y * height];
+  if (take.playing && data.image) {
+    c.fillStyle = "#abffdc";
+    for (const i of [0, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) {
+      if (
+        data.image[i].visibility < 0.46 ||
+        (i >= 13 && i <= 16 && data.arms?.[(i - 13) % 2])
+      )
+        continue;
+      c.beginPath();
+      c.arc(...point(i), i === 0 ? 7 / zoom : 4 / zoom, 0, Math.PI * 2);
+      c.fill();
+    }
+  }
   if (data.image)
     for (const chain of [
       [15, 13, 11, 12, 14, 16],
       [11, 23, 24, 12],
-      [23, 25, 27],
-      [24, 26, 28],
+      [23, 25, 27, 31],
+      [24, 26, 28, 32],
     ]) {
       for (let j = 1; j < chain.length; j++) {
         const a = chain[j - 1],
@@ -386,11 +459,11 @@ function drawOverlay(data) {
 
   c.save();
   c.strokeStyle = "#ffb454";
-  c.setLineDash([canvas.height * 0.018, canvas.height * 0.012]);
+  c.setLineDash([height * 0.018, height * 0.012]);
   for (const arm of data.arms || []) {
     if (!arm) continue;
     c.beginPath();
-    for (const pt of arm) c.lineTo(pt.x * canvas.width, pt.y * canvas.height);
+    for (const pt of arm) c.lineTo(pt.x * width, pt.y * height);
     c.stroke();
   }
   c.restore();
@@ -399,20 +472,13 @@ function drawOverlay(data) {
       if (!path.length) return;
       c.strokeStyle = trailColors[$("mirror").checked ? 1 - i : i];
       c.fillStyle = c.strokeStyle;
-      c.lineWidth = Math.max(canvas.height / 140, 2);
+      c.lineWidth = Math.max(height / 140, 2);
       c.beginPath();
-      for (const pt of path)
-        c.lineTo(pt.x * canvas.width, pt.y * canvas.height);
+      for (const pt of path) c.lineTo(pt.x * width, pt.y * height);
       c.stroke();
       const pt = path.at(-1);
       c.beginPath();
-      c.arc(
-        pt.x * canvas.width,
-        pt.y * canvas.height,
-        canvas.height / 100,
-        0,
-        Math.PI * 2,
-      );
+      c.arc(pt.x * width, pt.y * height, height / 100, 0, Math.PI * 2);
       c.fill();
     });
   }
@@ -493,14 +559,59 @@ async function run() {
     );
   };
   $("play").onclick = () => pause(!paused);
-  $("reset").onclick = () => {
+  function rewind() {
     resetTravel();
-    rig.reset();
-    view.feet.reset();
+    portrait = null;
+    switchCount = 0;
+    lastGood = -Infinity;
+    tracked = { ...rest };
+    take.cursor = 0;
     t = 0;
-    pose = { ...rest };
     manual = null;
-    if (mode === "file") video.currentTime = sample ? 2 : 0;
+    if (take.playing) processFrame(take.read(0));
+    pose = take.playing ? { ...tracked } : { ...rest };
+    rig.reset(pose, settings);
+    view.feet.reset();
+  }
+  loopTake = () => {
+    take.recording = false;
+    take.playing = true;
+    take.bounds = framing(take.frames);
+    video.pause();
+    if (stream)
+      for (const track of stream.getVideoTracks()) track.enabled = false;
+    hold(false);
+    rewind();
+    updateTake();
+  };
+  $("record").onclick = () => {
+    if (take.recording) return loopTake();
+    take.recording = true;
+    updateTake();
+  };
+  $("speed").onclick = () => {
+    slow = !slow;
+    $("speed").setAttribute("aria-pressed", slow);
+  };
+  $("clearTake").onclick = () => {
+    const resume = take.playing;
+    clearTake();
+    if (resume) {
+      resetTravel();
+      portrait = null;
+      switchCount = 0;
+      tracked = { ...rest };
+      lastGood = -Infinity;
+      canvas.width = 1;
+      $("signal").textContent = "Resuming…";
+      if (stream)
+        for (const track of stream.getVideoTracks()) track.enabled = true;
+      hold(false);
+    }
+  };
+  $("reset").onclick = () => {
+    rewind();
+    if (!take.playing && mode === "file") video.currentTime = sample ? 2 : 0;
     hold(false);
   };
   window.addEventListener("keydown", (e) => {
@@ -521,7 +632,7 @@ async function run() {
   if (mode === "demo") choose(preset);
   else if (!paused) $("state").textContent = "Running";
   function tick(now) {
-    const elapsed = Math.min(0.08, (now - prev) / 1000);
+    const elapsed = Math.min(0.08, (now - prev) / 1000) * (slow ? 0.5 : 1);
     prev = now;
     if (!paused) {
       if (rig.tracking !== (mode !== "demo")) {
@@ -530,20 +641,42 @@ async function run() {
         view.feet.reset();
         pose = { ...rest };
       }
-      if (!held) detect(now);
-      const command = manual || (mode === "demo" ? study(preset, t) : tracked);
+      if (!held && !take.playing) detect(now);
       carry += elapsed;
       const uncertainty = {},
         gains = {};
       const adapt = manual || mode === "demo" ? 0 : settings.adapt / 100;
-      for (const key in pose) {
-        const r = response(key, settings.filter, confidence[key] ?? 0, adapt);
-        uncertainty[key] = r.uncertainty;
-        gains[key] = 1 - Math.exp((-dt * 1000) / Math.max(0.1, r.ms));
-      }
-      for (const side of ["L", "R"])
-        uncertainty[side + "raise"] = uncertainty[side + "lift"];
+      let refresh = true;
       while (carry >= dt) {
+        if (take.playing && !held) {
+          if (t >= take.duration + 1 / 30) {
+            rewind();
+            refresh = true;
+          }
+          let frame;
+          while ((frame = take.read(t))) {
+            if (frame.epoch !== lastOverlay?.epoch) resetTravel();
+            processFrame(frame);
+            refresh = true;
+          }
+        }
+        if (refresh) {
+          for (const key in pose) {
+            const r = response(
+              key,
+              settings.filter,
+              confidence[key] ?? 0,
+              adapt,
+            );
+            uncertainty[key] = r.uncertainty;
+            gains[key] = 1 - Math.exp((-dt * 1000) / Math.max(0.1, r.ms));
+          }
+          for (const side of ["L", "R"])
+            uncertainty[side + "raise"] = uncertainty[side + "lift"];
+          refresh = false;
+        }
+        const command =
+          manual || (mode === "demo" ? study(preset, t) : tracked);
         for (const n in pose) {
           const maxStep =
             (["squat", "turn", "lean", "bend"].includes(n) ? 230 : 620) * dt;
@@ -560,6 +693,7 @@ async function run() {
       }
       if (now > next) {
         next = now + 60;
+        if (take.playing) updateTime();
         $("clock").textContent =
           String(Math.floor(t / 60)).padStart(2, "0") +
           ":" +
@@ -590,7 +724,11 @@ async function run() {
       ? travel.offset(mirror, +$("depth").value / 100)
       : { x: 0, z: 0 };
     motion.support =
-      enabled && lastOverlay && (held || paused || now - lastGood < 500)
+      enabled &&
+      lastOverlay &&
+      (held ||
+        paused ||
+        (take.playing ? lastOverlay.time : now) - lastGood < 500)
         ? travel.support(mirror, lastOverlay.aspect)
         : null;
     motion.portrait = close;

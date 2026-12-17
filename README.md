@@ -23,8 +23,15 @@ GitHub Actions tests pull requests and pushes to main, including a Chromium smok
 
 1. Try **Reach**, **Guard**, **Squat** and **Rest**. Drag near either wrist for a temporary frontal arm override. Release to follow the source again. Drag empty space to orbit, right-drag to pan and scroll to zoom. The three viewport buttons show the skeletal landmarks, switch to profile and reset the view.
 2. Pick **Track sample footage** to drive the puppet with the four-second sample. **Video** accepts another local file. The moving line overlay in the small preview shows the detected pose.
-3. Pick **Camera** to request video only. Stand facing the lens with both shoulders and hips visible. Keep both hips, knees and ankles visible for separate leg tracking. The stage label shows how many legs are visible. Mirror swaps anatomical sides and flips the preview. **Stop input** stops the camera and returns to the study. Pausing the simulation alone leaves the camera connected. Frames stay in the browser, with no recording or upload.
+3. Pick **Camera** to request video only. Stand facing the lens with both shoulders and hips visible. Keep both hips, knees and ankles visible for separate leg tracking. The stage label shows how many legs are visible. Mirror swaps anatomical sides and flips the preview. **Stop input** stops the camera and returns to the study. Pausing the simulation alone leaves the camera connected. Video frames stay in the browser.
 4. Lower smoothing to reduce lag. Lower damping to see overshoot. Increase strength for tighter following. The graph shows the largest absolute commanded joint torque as a fraction of that drive's cap. Self-contacts counts MuJoCo contact points. The tracking time measures frame submission to worker response, excluding sensor, smoothing, dynamics and display latency.
+
+## Repeat a gesture
+
+1. Choose the hand and face trackers in Camera or Video. Select **Record motion**, perform the gesture, then select **Loop take**. The take starts looping automatically at 12 seconds. The tab keeps the landmark coordinates and expression data in memory. It saves no video or audio and uploads nothing.
+2. The preview shows landmarks from the take. During replay the source video is paused and camera tracks are disabled. **½ speed** slows the simulation so you can inspect the same movement. Pause, hold and restart work on the take.
+3. Change **Estimate elbows**, **Confidence response**, smoothing or joint limits during the loop. Each pass starts from the first pose with fresh physics and tracking history. The tracker selections stay fixed for the take because they change what is captured.
+4. **Clear** discards the take and resumes the source. Stopping or changing input also discards the take.
 
 ## Calls and cropped cameras
 
