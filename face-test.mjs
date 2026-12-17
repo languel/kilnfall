@@ -69,6 +69,57 @@ assert.ok(
   ) < 1e-6,
 );
 assert.equal(refine({}, m, neutral, 0, 0).jawOpen, 0);
+// Representative proportions from the unmirrored close-up, before calibration.
+const wink = {
+  quality: 1,
+  metrics: {
+    ...sample.measurement.metrics,
+    gap: 0.018,
+    cornerLeft: 0.022,
+    cornerRight: -0.017,
+    lidLeft: 0.21,
+    lidRight: 0.359,
+  },
+};
+const eyes = { eyeBlinkLeft: 0.36, eyeBlinkRight: 0.05 };
+const mouth = {
+  mouthSmileLeft: 0.175,
+  mouthSmileRight: 0.085,
+  mouthDimpleLeft: 0.15,
+};
+const expression = refine({ ...eyes, ...mouth }, wink, null, 0.85, 0.85);
+assert.ok(expression.eyeBlinkLeft > 0.7 && expression.eyeBlinkRight < 0.1);
+assert.ok(expression.mouthSmileLeft > 0.36 && expression.mouthSmileLeft < 0.66);
+assert.ok(expression.mouthSmileRight > 0.1 && expression.mouthSmileRight < 0.2);
+assert.equal(
+  orientScores(expression, true).mouthSmileRight,
+  expression.mouthSmileLeft,
+);
+assert.equal(refine(eyes, wink, null).mouthSmileLeft, 0);
+assert.equal(
+  refine(mouth, wink, null).mouthSmileLeft,
+  refine({ ...eyes, ...mouth }, wink, null).mouthSmileLeft,
+);
+assert.equal(
+  refine(mouth, { ...wink, quality: 0 }, null).mouthSmileLeft,
+  refine(mouth, wink, null, 0).mouthSmileLeft,
+);
+assert.equal(
+  refine(mouth, wink, null, 0, 0).mouthSmileLeft,
+  mouth.mouthSmileLeft,
+);
+const speech = {
+  ...wink,
+  metrics: {
+    ...wink.metrics,
+    gap: 0.22,
+    cornerLeft: 0.055,
+    cornerRight: 0.055,
+  },
+};
+assert.equal(refine({ mouthDimpleLeft: 0.1 }, speech, null).mouthSmileLeft, 0);
+assert.equal(refine({ mouthSmileRight: 1 }, wink, null).mouthSmileRight, 1);
+
 const step = faceFilter(),
   options = { geometry: 1, coupling: 1 };
 const a = step(move, neutral, options);

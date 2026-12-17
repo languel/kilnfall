@@ -117,10 +117,14 @@ function buildFace(g) {
     const fall = unit((z - 43) / 24);
     const mask = (a, b, w, h) => gaussian((x - a) / w, (y - b) / h) * fall;
     const lid = mask(32, 46, 16, 11);
-    const upper = y > 46.4 + 0.055 * (x - 31);
-    const lidX = Math.sqrt(unit(1 - ((x - 32) / 15.7) ** 2));
+    // Taper lid travel to zero at both canthi. The upper and lower
+    // margins meet just below the eye centre on the same shallow arc.
+    const u = (x - 32.5) / 13.5;
+    const upper = y > 46 + u;
     const blink =
-      lidX * unit((z - 63) / 8) * unit(1 - (Math.abs(y - 46.3) - 6) / 7);
+      unit(1 - u * u) *
+      unit((z - 61) / 8) *
+      unit(1 - (Math.abs(y - 46.3) - 5.8) / 10);
     const brow = mask(30, 70, 25, 12),
       inner = mask(12, 69, 13, 12);
     const mouth = mask(0, -21, 29, 14),
@@ -172,6 +176,8 @@ function buildFace(g) {
       rollUpper = val("mouthRollUpper"),
       shrugLower = val("mouthShrugLower"),
       shrugUpper = val("mouthShrugUpper");
+    const centerSmile = (val("mouthSmileLeft") + val("mouthSmileRight")) * 0.5;
+    const parted = unit((open - seal) / 0.2);
     for (const [j, name] of ["Left", "Right"].entries()) {
       const s = (k) => val(k + name);
       const smile = s("mouthSmile"),
@@ -217,11 +223,11 @@ function buildFace(g) {
         const cheekUp = squeeze + amount * 0.32 * smile;
         let dx =
           side *
-          (corner * (4.8 * smile + 6 * stretch + 3 * dimple - 2 * frown) +
+          (corner * (6 * smile + 6 * stretch + 3 * dimple - 2 * frown) +
             cheek * (cheekUp + 3 * puff) -
             brow * down * 2);
         let dy =
-          corner * (7.5 * smile - 7 * frown + 1.5 * dimple) +
+          corner * ((10 - 2.6 * parted) * smile - 7 * frown + 2 * dimple) +
           cheek * 5 * cheekUp +
           low * (1.4 * cheekUp + 1.9 * squint);
         let dz =
@@ -234,7 +240,9 @@ function buildFace(g) {
         dy += jaw * ((cos - 1) * (y - 1.06) - sin * (z - 13.98));
         dz += jaw * ((cos - 1) * (z - 13.98) + sin * (y - 1.06) + forward * 6);
         dy +=
-          mouth * (1 - jaw) * smile * 3.7 +
+          mouth *
+            (centerSmile + (smile - centerSmile) * unit(x / 14)) *
+            (0.45 + (3.25 - jaw * 2.25) * parted) +
           lip *
             ((jaw - 0.5) * 1.43 +
               jaw * (seal * 27 - 6 * lower + 3 * shrugLower + 1.25 * press) +
@@ -249,13 +257,14 @@ function buildFace(g) {
         dz += brow * down * 1.6;
         const close = blink * b;
         dy +=
-          close * (upper ? -9.65 : 3.45) +
+          b * (upper ? 1.05 : -1.55) * (1 - blink) +
+          close * (upper ? -7.45 : 1.95) +
           lid *
             (1 - blink) *
             ((upper ? 3 : -1.6) * wide +
               glance * 1.65 +
               (upper ? -2.1 : 1.6) * squint);
-        dz += close * (upper ? 1.3 : 1.8);
+        dz += close * (upper ? 0.55 : 1.25);
         arr[i] = base[i] + dx * 0.001;
         arr[i + 1] = base[i + 1] + dy * 0.001;
         arr[i + 2] = base[i + 2] + dz * 0.001;
@@ -315,7 +324,7 @@ export async function createPortrait(source, bind, female) {
       new T.SphereGeometry(1, 64, 40),
       portraitMaterial("eye", 0xffffff),
     );
-    eye.scale.set(0.016, 0.0138, 0.0143);
+    eye.scale.set(0.0149, 0.0138, 0.0143);
     eye.position.set(i ? -0.032 : 0.032, 1.6468, 0.0604);
     head.add(eye);
     return eye;
@@ -327,7 +336,7 @@ export async function createPortrait(source, bind, female) {
   function update(bone, pose, settings, amount) {
     const v = (key) => morphWeight(pose, key, settings);
     const { angle, shift, forward } = apply(v, amount);
-    groomUpdate();
+    groomUpdate(v("eyeBlinkLeft"), v("eyeBlinkRight"));
     head.quaternion.copy(bone.quaternion);
     head.position.copy(bone.position);
     lower.rotation.x = angle;
@@ -343,10 +352,10 @@ export async function createPortrait(source, bind, female) {
       u.gaze.value.set(
         direction *
           ((v("eyeLookOut" + side) - v("eyeLookIn" + side)) * 0.44 - 0.028),
-        0.037 + (v("eyeLookUp" + side) - v("eyeLookDown" + side)) * 0.4,
+        0.09 + (v("eyeLookUp" + side) - v("eyeLookDown" + side)) * 0.4,
       );
       u.blink.value = v("eyeBlink" + side);
-      eye.scale.x = 0.016 - 0.0025 * unit((u.blink.value - 0.4) * 2);
+      eye.scale.x = 0.0149 - 0.0016 * unit((u.blink.value - 0.6) * 3);
       eye.scale.z = 0.0143 - 0.0017 * unit((u.blink.value - 0.45) * 2);
     });
   }

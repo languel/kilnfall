@@ -104,20 +104,36 @@ export function refine(
       const narrow = unit((n.width - m.width) / 0.18);
       s.mouthPucker = mix(s.mouthPucker, narrow * (1 - gap), 0.4 * evidence);
     }
+    const delta = (d) => m["corner" + d] - (n?.["corner" + d] ?? -0.012);
+    // Opening the jaw lowers the midpoint of the lips, even during speech.
+    const dropAtLips = 0.35 * Math.max(0, m.gap - (n?.gap ?? 0.005));
     for (const side of sides) {
       const lid = m["lid" + side],
         rest = Math.max(0.16, n?.["lid" + side] ?? 0.31);
       const blink = unit((rest - lid) / (rest * 0.84));
       const key = "eyeBlink" + side;
       s[key] = mix(s[key], blink, (n ? 0.66 : 0.28) * evidence);
+      // A smile can start in just one corner. Use lip-local height and
+      // left/right contrast even before calibration. Require support from
+      // the mouth channels so a tilted lip line alone cannot imply a smile.
+      const other = side === "Left" ? "Right" : "Left";
+      const rise = unit((delta(side) - dropAtLips) / 0.08);
+      const bias = unit((delta(side) - delta(other) - 0.008) / 0.065);
+      const k = "mouthSmile" + side;
+      const support =
+        unit(6 * s[k] + 4 * s["mouthDimple" + side]) *
+        (1 - s["mouthFrown" + side]) *
+        (1 - s.mouthPucker);
+      const lift = (0.55 * rise + 0.22 * bias) * support;
+      s[k] += evidence * (1 - s[k]) * lift;
       if (!n) continue;
       const brow = (m["brow" + side] - n["brow" + side]) / 0.09;
-      const smile = (m["corner" + side] - n["corner" + side]) / 0.11;
+      const smile = (delta(side) - dropAtLips) / 0.11;
       for (const [name, value] of [
         ["browOuterUp", brow],
         ["browDown", -brow],
         ["mouthSmile", smile],
-        ["mouthFrown", -smile],
+        ["mouthFrown", -delta(side) / 0.11],
       ]) {
         s[name + side] = mix(s[name + side], unit(value), 0.32 * evidence);
       }
@@ -143,10 +159,19 @@ export function refine(
   const initialBlink = { Left: s.eyeBlinkLeft, Right: s.eyeBlinkRight };
   correct("mouthClose", Math.min(s.mouthClose, s.jawOpen));
   for (const side of sides) {
+    // Give low-amplitude signals more travel, retaining the two endpoints.
+    const score = s["mouthSmile" + side];
+    correct(
+      "mouthSmile" + side,
+      score * (1 + 0.88 * (1 - score) ** 2) * (1 - 0.65 * s.mouthPucker),
+    );
     const smile = s["mouthSmile" + side],
       blink = s["eyeBlink" + side];
+    // A unilateral wink often gets much lower scores than a bilateral blink.
+    const other = initialBlink[side === "Left" ? "Right" : "Left"];
+    const wink = unit((blink - other - 0.13) / 0.27) * unit(blink / 0.4);
     const cheek = "cheekSquint" + side;
-    correct(cheek, s[cheek] + 0.42 * smile * (1 - s[cheek]));
+    correct(cheek, s[cheek] + (0.42 * smile + 0.19 * wink) * (1 - s[cheek]));
     correct(
       "eyeSquint" + side,
       (s["eyeSquint" + side] + 0.16 * s[cheek]) * (1 - blink),
@@ -155,15 +180,9 @@ export function refine(
       "eyeWide" + side,
       (s["eyeWide" + side] + 0.09 * s["browOuterUp" + side]) * (1 - blink),
     );
-    // A unilateral wink often gets much lower scores than a bilateral blink.
-    const other = initialBlink[side === "Left" ? "Right" : "Left"];
-    correct(
-      "eyeBlink" + side,
-      blink * 1.16 +
-        0.46 * unit((blink - other - 0.16) / 0.32) * unit(blink / 0.47),
-    );
+    correct("eyeBlink" + side, blink * 1.16 + 0.58 * wink);
     correct("mouthFrown" + side, s["mouthFrown" + side] * (1 - smile));
-    correct("mouthSmile" + side, smile * (1 - 0.65 * s.mouthPucker));
+
     correct(
       "mouthLowerDown" + side,
       s["mouthLowerDown" + side] * (1 - 0.6 * s.mouthClose),

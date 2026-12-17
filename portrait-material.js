@@ -121,8 +121,9 @@ void main(){
  (1.-smoothstep(bw*.22,bw+1.7,abs(t)+1.7*(fibers-.45)));
  float lids=front*mask(q,vec2(32.,47.),vec2(14.,8.));
  skin*=1.-.29*lids;
- float lash=mask(q,vec2(32.,51.4),vec2(13.,1.7))*front;
- skin*=1.-.8*lash;
+ float u=(x-32.5)/13.5;
+ float lash=mask(q,vec2(32.,46.3+u+5.6*(1.-u*u)),vec2(14.,1.05))*front;
+ skin*=1.-.84*lash*(1.-smoothstep(.72,1.,abs(u)));
  // Fade the scalp at the shared root boundary around the ears and nape.
  float fade=mix(1.3,.38,smoothstep(62.,107.,y));
  float temple=smoothstep(48.,67.,x)*(1.-smoothstep(27.,45.,z))*smoothstep(-70.,-41.,z)*(1.-smoothstep(67.,96.,y));
@@ -147,6 +148,7 @@ void main(){
  float facing=max(0.,dot(n,V));
  float occ=clamp(visibility,0.,1.);
  occ=pow(occ,1.6)*.96+.04;
+ occ+=.22*lids*(1.-occ);
  float key=dot(n,light);
  vec3 wrap=vec3(.41,.24,.18);
  vec3 direct=max(vec3(0.),(key+wrap)/(1.+wrap));
@@ -170,7 +172,8 @@ void main(){
  float angle=atan(p.y,p.x);
  float fibre=speck(vec2(angle*29.,d*6.)).r;
  float strand=speck(vec2(angle*73.,d*14.)).b;
- float shade=(1.-smoothstep(-.03,.4,restP.y+blink*.64))*.43+.065;
+ float lidY=restP.y+blink*.64+.25*restP.x*restP.x;
+ float shade=(1.-smoothstep(-.06,.42,lidY))*.42+.082;
  shade*=1.-.7*smoothstep(.4,.92,abs(restP.x));
  vec3 sclera=mix(vec3(.56,.48,.42),vec3(.40,.22,.17),smoothstep(.51,1.,abs(restP.x)));
  vec3 iris=mix(vec3(.13,.067,.023),vec3(.068,.095,.076),smoothstep(.18,.34,d));
@@ -180,7 +183,9 @@ void main(){
  vec3 color=mix(iris,sclera,smoothstep(.413,.448,d));
  color*=shade*(.45+.64*max(dot(n,light),0.));
  color+=vec3(.12,.16,.21)*smoothstep(.08,.42,n.y)*shade;
- color+=glint(n,normalize(vec3(-.47,.38,1.)),570.)*vec3(3.,2.6,2.1)+glint(n,normalize(vec3(.75,.24,1.)),420.)*.21;
+ float reflection=glint(n,normalize(vec3(-.35,.19,1.)),570.);
+ color+=(reflection*vec3(2.4,2.1,1.85)+glint(n,normalize(vec3(.75,.24,1.)),420.)*.21)
+     *(1.-smoothstep(.32,.53,lidY));
  gl_FragColor=vec4(film(color),1.);
  #include <colorspace_fragment>
 }

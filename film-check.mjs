@@ -64,6 +64,16 @@ try {
       const strength = (f) =>
         Math.abs(f.scores.eyeBlinkLeft - f.scores.eyeBlinkRight);
       const best = valid.reduce((a, b) => (strength(a) > strength(b) ? a : b));
+      // Default mirror puts both the wink and leading smile on avatar right.
+      const peak = valid.filter((f) => f.mediaTime >= 6 && f.mediaTime < 7.1);
+      expect(
+        peak.some(
+          ({ scores: s }) =>
+            s.eyeBlinkRight > 0.65 &&
+            s.eyeBlinkLeft < 0.2 &&
+            s.mouthSmileRight > s.mouthSmileLeft + 0.12,
+        ),
+      ).toBe(true);
       await el("scrub").fill(best.at.toFixed(3));
       await page.waitForTimeout(320);
       await page.screenshot({ path: "human-wink.png" });

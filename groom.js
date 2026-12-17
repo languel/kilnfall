@@ -81,13 +81,11 @@ export function groom(surface, head, female) {
             x > 12 + rand() * 3 &&
             x < 52 &&
             z > 62;
-          const lashLine =
-            46 +
-            0.055 * (x - 31) +
-            6 * Math.sqrt(unit(1 - ((x - 32) / 14) ** 2));
+          const span = (x - 32.5) / 13.5;
+          const lashLine = 46.3 + span + 5.6 * (1 - span * span);
           lash =
             !brow &&
-            Math.abs(y - lashLine) < 0.75 &&
+            Math.abs(y - lashLine) < 0.55 &&
             x > 20 &&
             x < 45 &&
             z > 68;
@@ -98,6 +96,8 @@ export function groom(surface, head, female) {
           u,
           v,
         ).normalize();
+        // Only grow lashes from the outer rim, never the inner fold.
+        if (lash && n.z < 0.32) continue;
         const fade = smooth(-1, 26 - 16 * temple, boundary);
         const crown = smooth(65, 135, y);
         const wave =
@@ -221,6 +221,7 @@ export function groom(surface, head, female) {
             start: start * 3,
             end: points.length,
             p: root,
+            lash,
           });
       }
     }
@@ -304,8 +305,8 @@ export function groom(surface, head, female) {
   strands(false);
   const strandsPosition = strands(true);
   const rest = strandsPosition.array.slice();
-  return () => {
-    for (const { i, j, l, u, v, start, end, p } of roots) {
+  return (leftBlink, rightBlink) => {
+    for (const { i, j, l, u, v, start, end, p, lash } of roots) {
       for (let c = 0; c < 3; c++) {
         const shift =
           position.array[i * 3 + c] * (1 - u - v) +
@@ -314,6 +315,15 @@ export function groom(surface, head, female) {
           p.getComponent(c) * 0.001;
         for (let k = start + c; k < end; k += 3)
           strandsPosition.array[k] = rest[k] + shift;
+      }
+      if (lash) {
+        // Tip the lashes down with the lid, pivoting at the moving root.
+        const blink = p.x > 0 ? leftBlink : rightBlink;
+        for (let k = start; k < end; k += 3) {
+          const length = rest[k + 2] - p.z * 0.001;
+          strandsPosition.array[k + 1] -= length * blink * 0.54;
+          strandsPosition.array[k + 2] -= length * blink * 0.16;
+        }
       }
     }
     strandsPosition.needsUpdate = true;
