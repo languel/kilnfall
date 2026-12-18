@@ -128,7 +128,7 @@ function buildFace(g) {
     const brow = mask(30, 70, 25, 12),
       inner = mask(12, 69, 13, 12);
     const mouth = mask(0, -21, 29, 14),
-      corner = mask(23, -21, 13, 12),
+      corner = mask(23, -21, 15, 14),
       cheek = mask(43, 20, 23, 21);
     const lip =
       unit((z - 70) / 12) *
@@ -175,7 +175,10 @@ function buildFace(g) {
       sin = Math.sin(angle);
     const shift = val("jawLeft") - val("jawRight"),
       slide = val("mouthLeft") - val("mouthRight");
-    const purse = val("mouthPucker"),
+    // Low pucker scores often reflect the resting lip shape. Let strong
+    // rounded vowels keep their range without adding both closures in full.
+    const rawPurse = val("mouthPucker");
+    const purse = rawPurse * T.MathUtils.smoothstep(rawPurse, 0.14, 0.78),
       round = val("mouthFunnel"),
       forward = val("jawForward");
     const browUp = val("browInnerUp"),
@@ -185,7 +188,10 @@ function buildFace(g) {
       shrugLower = val("mouthShrugLower"),
       shrugUpper = val("mouthShrugUpper");
     const parted = unit(freeGap / 0.2);
-    const funnel = unit(0.62 * purse + 0.78 * round);
+    const funnel = unit(0.6 * purse + 0.66 * round);
+    const narrow = 0.385 * purse + 0.18 * round * (1 - 0.65 * purse);
+    const upperMean =
+      (val("mouthUpperUpLeft") + val("mouthUpperUpRight")) * 0.5;
     for (const [j, name] of ["Left", "Right"].entries()) {
       const s = (k) => val(k + name);
       const smile = s("mouthSmile"),
@@ -231,43 +237,54 @@ function buildFace(g) {
         const cheekUp = squeeze + amount * 0.32 * smile;
         let dx =
           side *
-          (corner * (6 * smile + 6 * stretch + 3 * dimple - 2 * frown) +
+          (corner *
+            unit(x / 12) *
+            (5.8 * smile +
+              (4 * stretch + 2 * dimple) * (1 - 0.6 * smile) -
+              2 * frown) +
             cheek * (cheekUp + 3 * puff) -
             brow * down * 2);
         let dy =
-          corner * ((10 - 2.6 * parted) * smile - 7 * frown + 2 * dimple) +
+          corner *
+            unit(x / 14) *
+            ((7.6 - 1.1 * parted) * smile - 6 * frown + 1.1 * dimple) +
           cheek * 5 * cheekUp +
           low * (1.4 * cheekUp + 1.9 * squint);
         let dz =
           cheek * (4.8 * cheekUp + 9 * puff) -
-          corner * (3.4 * smile + 3 * dimple) -
+          corner * (2.6 * smile + 2 * dimple) -
           crease * amount * 2.5 * smile;
-        dx +=
-          jaw * shift * 7 +
-          mouth * slide * 8 -
-          X * (0.43 * purse + 0.225 * round) * a.ring;
+        dx += jaw * shift * 7 + mouth * slide * 8 - X * narrow * a.ring;
         dy += jaw * ((cos - 1) * (y - 1.06) - sin * (z - 13.98));
         dz += jaw * ((cos - 1) * (z - 13.98) + sin * (y - 1.06) + forward * 6);
+        // Smile and upper-up share the same tissue. Bound their combined
+        // lift, and blend the sides at the philtrum to avoid a central notch.
+        const lateral = T.MathUtils.smoothstep(x, 0, 16);
+        const pull = centerSmile + (smile - centerSmile) * lateral;
+        const upperUp = upperMean + (raise - upperMean) * lateral;
+        const liftLip =
+          3.6 *
+          Math.tanh(
+            (3.4 * upperUp * (1 - 0.38 * pull) + 2.35 * parted * pull) / 3.6,
+          );
         dy +=
-          mouth *
-            (centerSmile + (smile - centerSmile) * unit(x / 14)) *
-            (0.45 + (3.25 - jaw * 2.25) * parted) +
+          mouth * pull * 0.35 +
           lip *
             ((jaw - 0.5) * 1.43 +
-              jaw * (seal * 27 - 6 * lower + 3 * shrugLower + 1.25 * press) +
-              (1 - jaw) * (4.6 * raise - 2 * shrugUpper - press));
+              jaw * (seal * 27 - 4.6 * lower + 3 * shrugLower + 1.25 * press) +
+              (1 - jaw) * (liftLip - 2 * shrugUpper - press));
         // Bring the outer lips together while everting the centre into an O.
         const rim = a.ring * unit((z - 64) / 16) * funnel * parted;
-        const outerSeal = T.MathUtils.smoothstep(x, 12, 25);
+        const outerSeal = T.MathUtils.smoothstep(x, 8, 22);
         dy +=
           rim *
-            ((1 - jaw) * 2.7 * (1 - outerSeal) +
-              (jaw - 0.5) * outerSeal * freeGap * 16 -
-              jaw * 6.3 * (1 - outerSeal)) -
-          lip * jaw * parted * centerSmile * 6.4;
+            ((1 - jaw) * 1.15 * (1 - outerSeal) +
+              (jaw - 0.5) * outerSeal * freeGap * 21 -
+              jaw * 4.5 * (1 - outerSeal)) -
+          lip * jaw * parted * centerSmile * 4.1;
         dz +=
-          mouth * (7 * purse + 4 * round) +
-          lip * 2.4 * funnel -
+          mouth * (5.6 * purse + 3 * round) +
+          lip * 1.65 * funnel -
           lip * (jaw * 6 * rollLower + (1 - jaw) * 6 * rollUpper + 2 * press);
         dy += nose * 4 * sneer + chin * 2.5 * shrugLower;
         dz += nose * 2 * sneer + chin * shrugLower * 2;

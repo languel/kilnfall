@@ -53,3 +53,17 @@ assert.equal(idle.step(rest, 2, true).bend, 0);
 console.log(
   "Partial loss, grounded idle, paired blinks, hold and reacquisition passed",
 );
+idle.reset();
+idle.observe(source, {}, true, { measurement: { pixels: 140 } });
+const image = [];
+image[7] = { x: 0.52, y: 0.4 };
+image[8] = { x: 0.48, y: 0.4 };
+idle.observe(rest, { look: 0.9, turn: 0.9 }, false, {
+  image,
+  aspect: 1.3,
+  height: 480,
+});
+assert.ok(
+  idle.step(rest, 0.04).jaw < 0.02,
+  "release a close-up expression across a cut",
+);

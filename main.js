@@ -734,7 +734,7 @@ function processFrame(data, display = true) {
         ) ?? "Following pose";
     }
     tracked = solved.p;
-    idle.observe(tracked, confidence, !!data.face);
+    idle.observe(tracked, confidence, !!data.face, data);
     lastGood = data.time;
     $("stance").textContent = solved.label;
   } else {

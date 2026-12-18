@@ -214,7 +214,14 @@ export function fitBody(g, female) {
       bell((x - 28) / 20) *
       front;
     if (female) {
-      dz += 1.8 * bell((y - 1580) / 10) * bell(x / 23) * smooth(76, 90, z);
+      // Keep the narrower jaw from pinching the lip corners inward.
+      dx +=
+        side *
+        1.65 *
+        smooth(0, 22, x) *
+        bell((x - 22) / 18) *
+        bell((y - 1579) / 15) *
+        smooth(58, 78, z);
       dx -= side * 4 * smooth(69, 93, x) * bell((y - 1629) / 28);
     }
     const body = 1 - smooth(1400, 1490, y);

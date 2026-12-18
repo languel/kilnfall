@@ -22,9 +22,10 @@ const blinkKey = /^(face_eyeBlink(Left|Right)|blink[LR])$/;
 // offset back into the solver, heading estimator, or recorded landmarks.
 export function idleMotion() {
   let clock, last, seen, returns, faceAt, faceMix, blink, nextBlink, output;
-  let headSource;
+  let headSource, eyeSpan;
   function reset(seed = rest) {
     headSource = null;
+    eyeSpan = 0;
     clock = faceMix = blink = 0;
     nextBlink = 3.7;
     faceAt = 0;
@@ -34,11 +35,24 @@ export function idleMotion() {
     seen = Object.fromEntries(joints.map((k) => [k, 0]));
   }
   reset();
-  function observe(p, q, hasFace) {
+  function observe(p, q, hasFace, frame) {
     if (!p) return;
     if (hasFace) {
+      eyeSpan = frame?.measurement?.pixels || 0;
       faceAt = clock;
       for (const k of facial) last[k] = p[k];
+    }
+    // A cut from a close-up to a distant figure should not transfer
+    // the previous actor's smile. Compare two in-frame scales in pixels.
+    if (!hasFace && eyeSpan && frame?.image && q.look > 0.6 && q.turn > 0.6) {
+      const a = frame.image[7],
+        b = frame.image[8];
+      const ears =
+        Math.hypot((a.x - b.x) * frame.aspect, a.y - b.y) * frame.height;
+      if (ears < 0.58 * eyeSpan) {
+        faceAt = Math.min(faceAt, clock - 0.44);
+        eyeSpan = 0;
+      }
     }
     const source = hasFace ? "face" : q.look > 0.46 ? "body" : null;
     const switching = source && headSource && headSource !== source;
@@ -62,8 +76,8 @@ export function idleMotion() {
     const sway = Math.sin(0.93 * clock) * 0.65 + Math.sin(1.87 * clock) * 0.35;
     const missing = clock - faceAt;
     faceMix =
-      missing > 0.15
-        ? Math.max(faceMix, smooth((missing - 0.15) / 0.74))
+      missing > 0.1
+        ? Math.max(faceMix, smooth((missing - 0.1) / 0.4))
         : Math.max(0, faceMix - dt / 0.14);
     if (missing < 0.5) nextBlink = clock + 2.8;
     const phase = clock - nextBlink;
