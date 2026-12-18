@@ -188,3 +188,53 @@ assert.ok(
 console.log(
   "All 51 facial channels, eye direction, asymmetric mirroring and neutral reference passed",
 );
+
+// A continuous world turn crosses +/-180 repeatedly without winding up
+// the spine. The physics hinge must follow in both mirror modes.
+{
+  const spin = puppet(await load());
+  spin.setTracking(true);
+  try {
+    for (const mirror of [false, true]) {
+      spin.reset();
+      let current = rest;
+      for (let degrees = 0; degrees <= 1080; degrees += 10) {
+        const w = Array.from({ length: 33 }, () => ({
+          x: 0,
+          y: 0,
+          z: 0,
+          visibility: 0,
+        }));
+        for (const k of [11, 12, 23, 24]) {
+          const angle = (degrees + (k < 23 ? 18 : 0)) * rad;
+          const side = k % 2 ? 0.14 : -0.14;
+          w[k] = {
+            x: side * Math.cos(angle),
+            z: side * Math.sin(angle),
+            y: k < 23 ? -0.4 : 0,
+            visibility: 1,
+          };
+        }
+        current = retarget(w, mirror, current);
+        const sign = mirror ? -1 : 1;
+        assert.ok(Math.abs(current.pelvisYaw - sign * degrees) < 0.001);
+        assert.ok(Math.abs(current.turn - sign * 18) < 0.001);
+        spin.target(current);
+        for (let i = 0; i < 6; i++) spin.step();
+        const yaw = spin.data.qpos[spin.index.pelvisYaw] / rad;
+        assert.ok(Math.abs(yaw - current.pelvisYaw) < 85);
+      }
+      for (let i = 0; i < 240; i++) spin.step();
+      assert.ok(
+        Math.abs(
+          spin.data.qpos[spin.index.pelvisYaw] / rad - current.pelvisYaw,
+        ) < 1,
+      );
+    }
+  } finally {
+    spin.dispose();
+  }
+}
+console.log(
+  "Three full revolutions with independent torso twist and mirroring passed",
+);

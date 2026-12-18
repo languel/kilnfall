@@ -22,7 +22,7 @@ import {
   Axis3d,
   Scan,
 } from "lucide";
-import { puppet, rest, dt } from "./rig.js";
+import { puppet, rest, dt, wrapDegrees } from "./rig.js";
 import { stage } from "./view.js";
 import { study } from "./motion.js";
 const $ = (id) => document.getElementById(id);
@@ -614,7 +614,8 @@ function processFrame(data, display = true) {
   handReadout(result?.states || ["waiting", "waiting"], wrists);
   confidence = solved?.confidence || {};
   if (!waiting) {
-    if (solved.portrait === portrait) switchCount = 0;
+    // Keep the full view during initial bilateral verification and on loops.
+    if (solved.acquiringLegs || solved.portrait === portrait) switchCount = 0;
     else if (portrait === null || ++switchCount >= 6) {
       anchor.reset();
       portrait = solved.portrait;
@@ -1197,9 +1198,14 @@ async function run() {
         for (const n in pose) {
           const maxStep =
             (["squat", "turn", "lean", "bend"].includes(n) ? 230 : 620) * dt;
+          const delta = command[n] - pose[n];
+          // Reacquisition, looping and portrait mode can change the revolution count.
           pose[n] += Math.max(
             -maxStep,
-            Math.min(maxStep, (command[n] - pose[n]) * gains[n]),
+            Math.min(
+              maxStep,
+              (n === "pelvisYaw" ? wrapDegrees(delta) : delta) * gains[n],
+            ),
           );
         }
         rig.target(pose, settings);
@@ -1251,7 +1257,7 @@ async function run() {
       (held ||
         paused ||
         (take.playing ? lastOverlay.time : now) - lastGood < 500)
-        ? travel.support(mirror, lastOverlay.aspect)
+        ? travel.support(mirror, lastOverlay.aspect, view.feet.states)
         : null;
     $("portraitControls").hidden = !(close || (lab.active && mode !== "demo"));
     motion.steady = supportedPortrait() || (mode === "demo" && lab.active);
@@ -1284,7 +1290,10 @@ async function run() {
           ? ["Left", "Right"]
               .map(
                 (name, i) =>
-                  name + (view.feet.states[i].locked ? " locked" : " free"),
+                  name +
+                  (view.feet.states[i].locked
+                    ? " locked · " + view.feet.states[i].type
+                    : " free"),
               )
               .join(" · ")
           : "Foot lock off"

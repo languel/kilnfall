@@ -72,7 +72,17 @@ export function travelTracker() {
         trail.length = 0;
         continue;
       }
-      trail.push({ x: a.x, y: a.y, time });
+      const toe = image[31 + i],
+        heel = image[29 + i];
+      const usable = (p) =>
+        p?.visibility > 0.55 && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
+      trail.push({
+        x: a.x,
+        y: a.y,
+        time,
+        toe: usable(toe) ? toe : null,
+        heel: usable(heel) ? heel : null,
+      });
       while (trail.length > 1 && time - trail[0].time > 0.85) trail.shift();
     }
   }
@@ -86,7 +96,7 @@ export function travelTracker() {
       z: (origin.scale - current.scale) * depth,
     };
   }
-  function support(mirror, aspect) {
+  function support(mirror, aspect, pivots = []) {
     return [0, 1].map((i) => {
       const path = ankles[mirror ? 1 - i : i];
       const end = path.at(-1);
@@ -94,10 +104,15 @@ export function travelTracker() {
       const start = path.find((p) => end.time - p.time <= 0.14);
       const dt = end.time - start.time;
       if (dt < 0.04) return null;
+      // Compare the same landmark across the entire window, including
+      // the first frame after a change from flat support to toe support.
+      const key = pivots[i]?.type;
+      const usePivot =
+        (key === "toe" || key === "heel") && start[key] && end[key];
+      const a = usePivot ? start[key] : start,
+        b = usePivot ? end[key] : end;
       const speed =
-        (Math.hypot((start.x - end.x) * aspect, start.y - end.y) *
-          current.scale) /
-        dt;
+        (Math.hypot((a.x - b.x) * aspect, a.y - b.y) * current.scale) / dt;
       return clamp((0.46 - speed) / 0.33, 0, 1);
     });
   }

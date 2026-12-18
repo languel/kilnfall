@@ -240,7 +240,7 @@ export async function stage(host, rig) {
     overlay.add(node);
     return node;
   });
-  const hands = handRig(bind),
+  const hands = handRig(bind, frame.pelvis.q),
     feet = footSolver();
   const tracks = trailColors.map((color) => {
     const geometry = new T.BufferGeometry();
@@ -338,8 +338,7 @@ export async function stage(host, rig) {
         .add(ankle.p);
       shadow.position.y = 0.003;
       shadow.rotation.z = Math.atan2(forward.x, forward.z);
-      shadow.material.opacity =
-        0.58 * Math.exp(-Math.max(0, ankle.p.y - 0.072) * 13);
+      shadow.material.opacity = 0.58 * Math.exp(-ankle.clearance * 13);
     });
     bones.forEach((b, i) => {
       const src = sources.get(i);
@@ -350,6 +349,18 @@ export async function stage(host, rig) {
         b.quaternion
           .copy(frame.torso.q)
           .slerp(frame.head.q, [0.09, 0.32, 1][i - 4]);
+        b.position
+          .copy(bind[i])
+          .applyQuaternion(parent.quaternion)
+          .add(parent.position)
+          .sub(bind[i].clone().applyQuaternion(b.quaternion));
+      } else if (i === 70 || i === 75) {
+        // Keep the toe pads level as the heel rotates around the ball.
+        const ankle = frame[i === 70 ? "Lankle" : "Rankle"];
+        const parent = bones[i - 1];
+        b.quaternion
+          .copy(parent.quaternion)
+          .multiply(new Q().setFromAxisAngle(new V(1, 0, 0), -ankle.toeFlex));
         b.position
           .copy(bind[i])
           .applyQuaternion(parent.quaternion)

@@ -6,7 +6,7 @@ import {
   Vector3,
   Quaternion,
 } from "three";
-import { clamp, rad } from "./rig.js";
+import { clamp, rad, wrapDegrees } from "./rig.js";
 export const neutralFace = {
   tilt: 0,
   jaw: 0,
@@ -27,7 +27,11 @@ export function expression(p, face, mirror) {
     "YXZ",
   );
   const sign = mirror ? -1 : 1;
-  p.look = clamp((sign * e.y) / rad - p.turn - p.pelvisYaw, -60, 60);
+  p.look = clamp(
+    wrapDegrees((sign * e.y) / rad - p.turn - p.pelvisYaw),
+    -60,
+    60,
+  );
   p.nod = clamp(e.x / rad - p.bend, -28, 36);
   p.tilt = clamp((sign * e.z) / rad - p.lean, -27, 27);
   const v = (key) => clamp(face.scores[key] || 0, 0, 1);

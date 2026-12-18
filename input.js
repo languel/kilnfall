@@ -1,6 +1,6 @@
 import { guideChin } from "./chin.js";
 import { fuseWrists, reliability, independentHands } from "./fusion.js";
-import { rest } from "./rig.js";
+import { rest, wrapDegrees, rad } from "./rig.js";
 import { retarget } from "./motion.js";
 import { expression } from "./face.js";
 import { handTargets, handSign } from "./hands.js";
@@ -54,6 +54,77 @@ export function solveInput(
     for (let i = 23; i < w.length; i++) {
       if (!hips || (i >= 25 && !visibleLeg[(i - 25) % 2])) w[i].visibility = 0;
     }
+  // Occlusion can swap both sides for one frame. Suppress isolated
+  // half-turns before they reach the wrist association and leg solvers.
+  if (hips) {
+    const yaw =
+      ((mirror ? -1 : 1) * Math.atan2(w[23].z - w[24].z, w[23].x - w[24].x)) /
+      rad;
+    const since = frame - support.headingAt;
+    const prior = (previous ?? rest).pelvisYaw;
+    const delta = wrapDegrees(yaw - prior);
+    // In a back-facing spin the tracker can suddenly label the back as
+    // the front for several samples. Require measured rotation into profile
+    // and a contradictory hip axis. Coast briefly through this ambiguity
+    // without reassigning the wrists. Never predict on missing body data.
+    const entering = wrapDegrees(prior) * Math.sign(support.rate);
+    if (
+      since > 0 &&
+      since < 160 &&
+      entering > 75 &&
+      entering < 155 &&
+      Math.abs(support.rate) > 0.14 &&
+      Math.abs(delta) > 100 &&
+      delta * support.rate < 0
+    )
+      support.bridge ??= support.headingAt;
+    if (
+      since > 0 &&
+      since < 160 &&
+      frame - support.bridge <= 360 &&
+      Math.abs(delta) > 78
+    ) {
+      const step =
+        Math.sign(support.rate) *
+        Math.min(0.32, Math.abs(support.rate)) *
+        since;
+      support.headingAt = frame;
+      return {
+        p: { ...previous, pelvisYaw: prior + step },
+        portrait: false,
+        travel: false,
+        label: "Turning · estimated",
+        states: ["held", "held"],
+        confidence: { pelvisYaw: 0.7 },
+        stats: [],
+      };
+    }
+    delete support.bridge;
+    // A fast reversal in a single sample can also put the next reading
+    // on the wrong side of the +/-180 boundary. Check it against recent motion.
+    const reversal =
+      delta * support.rate < 0 &&
+      Math.abs(support.rate) > 0.08 &&
+      Math.abs(delta) > Math.max(40, since * 0.72);
+    if (
+      since >= 0 &&
+      since < 125 &&
+      (Math.abs(delta) > 100 || reversal) &&
+      !support.suspect
+    ) {
+      support.suspect = true;
+      return null;
+    }
+    support.rate =
+      since > 0 && since < 220
+        ? 0.6 * (support.rate || 0) + (0.4 * delta) / since
+        : 0;
+    support.suspect = false;
+    support.headingAt = frame;
+  } else {
+    delete support.headingAt;
+    delete support.bridge;
+  }
   const { found, stats } = w
     ? fuseWrists(data, w, history, estimate)
     : { found: independentHands(data, history), stats: [] };
@@ -120,6 +191,7 @@ export function solveInput(
     stats,
     states,
     quality,
+    acquiringLegs: !hips && legs === 2,
     portrait: !hips,
     travel: hips && shoulders,
   };

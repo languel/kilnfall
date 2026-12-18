@@ -8,6 +8,7 @@ import { Vector3 as V, Quaternion as Q } from "three";
 import { rad, clamp, sides } from "./rig.js";
 
 const vec = (v, mirror) => new V(mirror ? -v.x : v.x, -v.y, -v.z);
+const vertical = new V(0, 1, 0);
 const ratio = (x) => clamp(x, 0, 1);
 export function curls(h) {
   const out = [];
@@ -64,6 +65,9 @@ const handKeys = [
   "confidence",
 ];
 export function handTargets(p, w, found, mirror, history, poseOnly = false) {
+  // Store wrist axes in the performer's frame. During occlusion the
+  // cached palm should turn with the pelvis, even across a full spin.
+  const localYaw = (mirror ? 1 : -1) * p.pelvisYaw * rad;
   return sides.map((s, j) => {
     const i = mirror ? 1 - j : j;
     const memory = (history[i] ??= {});
@@ -104,7 +108,11 @@ export function handTargets(p, w, found, mirror, history, poseOnly = false) {
           set(name + "Trust", values.Trust * strength);
         }
         if (!last || hand.quality >= 0.42 || memory.bestQuality <= 0.7) {
-          const across = h[5].clone().sub(h[17]).normalize();
+          const across = h[5]
+            .clone()
+            .sub(h[17])
+            .normalize()
+            .applyAxisAngle(vertical, localYaw);
           for (const k of ["x", "y", "z"])
             next["across" + k] = across[k] * next.confidence;
           palm = h[9].clone().sub(h[0]);
@@ -143,6 +151,7 @@ export function handTargets(p, w, found, mirror, history, poseOnly = false) {
         const axis = fore
           .clone()
           .cross(mid)
+          .applyAxisAngle(vertical, localYaw)
           .normalize()
           .multiplyScalar(Math.min(0.6, fore.angleTo(mid)));
         for (const k of ["x", "y", "z"])
@@ -156,6 +165,7 @@ export function handTargets(p, w, found, mirror, history, poseOnly = false) {
       if (angle < 1.45) {
         const swing = new V()
           .crossVectors(fore, palm)
+          .applyAxisAngle(vertical, localYaw)
           .normalize()
           .multiplyScalar(Math.min(angle, 0.76) * last.confidence);
         for (const k of ["x", "y", "z"]) last["swing" + k] = swing[k];
@@ -169,7 +179,7 @@ export function handTargets(p, w, found, mirror, history, poseOnly = false) {
 }
 // SOMA skinning matrices are displacements in bind space. Rotate around each
 // knuckle after applying the parent's deformation so adjacent joints stay joined.
-export function handRig(bind) {
+export function handRig(bind, pelvis = new Q()) {
   const joints = new Map();
   for (const [j, s] of sides.entries()) {
     const wrist = j ? 42 : 14,
@@ -183,7 +193,9 @@ export function handRig(bind) {
       thumbSide = axis(21, 6);
     const neutral = new Q().setFromUnitVectors(direction, axis(-1, 0));
     const vector = (p, name) =>
-      new V(...["x", "y", "z"].map((a) => p[s + name + a]));
+      new V(...["x", "y", "z"].map((a) => p[s + name + a])).applyQuaternion(
+        pelvis,
+      );
     joints.set(wrist, (q, p, c) => {
       q.multiply(neutral);
       const swing = vector(p, "swing"),

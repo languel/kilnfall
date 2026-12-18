@@ -64,7 +64,7 @@ const groups = {
       10,
       4,
       " cm",
-      "How close to the floor a slow ankle must be to plant. Raise for noisy tracking.",
+      "How close to the floor the heel or forefoot must be to plant. Raise for noisy tracking.",
     ],
     [
       "release",
@@ -82,7 +82,16 @@ const groups = {
       100,
       65,
       "%",
-      "Blends from facing with the pelvis to following the heel and toe. Planted soles stay flat.",
+      "Follows the heel-to-toe direction during turns. Reduce if the feet swivel.",
+    ],
+    [
+      "heelLift",
+      "Heel lift",
+      0,
+      120,
+      100,
+      "%",
+      "Roll onto the ball of the foot as the heel rises. Lower for flat steps or noisy toes. Zero keeps the sole level.",
     ],
   ],
   Hands: [

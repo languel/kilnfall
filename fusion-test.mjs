@@ -169,3 +169,34 @@ console.log(
   assert.equal(seated.p.Lhip, rest.Lhip);
   assert.equal(seated.p.Rhip, rest.Rhip);
 }
+
+// Rapid rotation through profile, then a short, contradictory frontal
+// reading while the performer shows their back. Mirror the whole sequence.
+for (const mirror of [false, true]) {
+  const memory = [],
+    sample = structuredClone({ ...data, hands: [] });
+  for (let i = 23; i <= 28; i++) {
+    Object.assign(sample.image[i], { visibility: 1, y: 0.5 + (i - 23) * 0.07 });
+    Object.assign(sample.pose[i], { visibility: 1, y: (i - 23) * 0.07 });
+  }
+  let prior = rest,
+    time = 0;
+  const turn = (degrees) => {
+    const a = (degrees * Math.PI) / 180;
+    for (const i of [11, 12, 23, 24]) {
+      const side = i % 2 ? 0.15 : -0.15;
+      Object.assign(sample.pose[i], {
+        x: side * Math.cos(a),
+        z: side * Math.sin(a),
+      });
+    }
+    time += 70;
+    const result = solveInput({ ...sample, time }, mirror, prior, memory);
+    if (result?.p) prior = result.p;
+    return result;
+  };
+  for (const d of [0, 0, 0, 0, 25, 48, 71, 101]) turn(d);
+  assert.equal(turn(-12).label, "Turning · estimated");
+  for (const d of [-20, -55, -70, -89, -61, -31, 0]) turn(d);
+  assert.ok(Math.abs(prior.pelvisYaw - (mirror ? -360 : 360)) < 1);
+}

@@ -1,5 +1,5 @@
 import { Vector3 as V } from "three";
-import { rest, rad, sides, clamp } from "./rig.js";
+import { rest, rad, sides, clamp, wrapDegrees } from "./rig.js";
 const X = new V(1, 0, 0),
   Y = new V(0, 1, 0),
   Z = new V(0, 0, 1);
@@ -110,10 +110,15 @@ export function retarget(w, mirror, prev = rest) {
   const hips = at(23).sub(at(24));
   p.pelvisYaw = !lower
     ? 0
-    : clamp(-Math.atan2(hips.z, hips.x) / rad, -100, 100);
+    : prev.pelvisYaw +
+      wrapDegrees(-Math.atan2(hips.z, hips.x) / rad - prev.pelvisYaw);
   p.turn = !upper
     ? 0
-    : clamp(-Math.atan2(right.z, right.x) / rad - p.pelvisYaw, -50, 50);
+    : clamp(
+        wrapDegrees(-Math.atan2(right.z, right.x) / rad - p.pelvisYaw),
+        -50,
+        50,
+      );
   const facing = (p.turn + p.pelvisYaw) * rad;
   up.applyAxisAngle(Y, -facing);
   p.lean = !upper

@@ -48,9 +48,38 @@ export function footSolver() {
     states.forEach((_, i) => (states[i] = {}));
   }
   function apply(frame, tracking, pose, c, dt, support = null, depth = 1) {
-    const floor = tracking
-      ? Math.min(frame.Lankle.p.y, frame.Rankle.p.y) - ankleHeight
-      : 0;
+    // The heel and foot-index landmarks sit at different heights even
+    // during quiet standing. Keep a dead zone before declaring a toe rise.
+    // SOMA's ball joint is 13 cm forward and 5 cm below the ankle.
+    const soles = sides.map((s, i) => {
+      const foot = frame[s + "ankle"];
+      const yaw = tracking ? (pose[s + "footYaw"] * rad * c.footTurn) / 100 : 0;
+      const angle = tracking ? pose[s + "toe"] : 0;
+      const roll =
+        ((Math.max(0, angle - 27) * 1.65 + Math.min(0, angle)) *
+          rad *
+          (c.heelLift ?? 100)) /
+        100;
+      const flat = frame.pelvis.q
+        .clone()
+        .multiply(new Q().setFromAxisAngle(up, yaw));
+      foot.q.copy(flat).multiply(new Q().setFromAxisAngle(pitch, roll));
+      const offset =
+        roll < 0
+          ? new V(0, -ankleHeight, -0.045)
+          : new V(i ? -0.026 : 0.026, -0.05, 0.13);
+      offset.applyQuaternion(foot.q);
+      if (roll >= 0) offset.y -= ankleHeight - 0.05;
+      return {
+        roll,
+        heel: roll < 0,
+        flat,
+        offset,
+        point: foot.p.clone().add(offset),
+      };
+    });
+    const floor = tracking ? Math.min(...soles.map((s) => s.point.y)) : 0;
+    for (const sole of soles) sole.point.y -= floor;
     for (const f of Object.values(frame)) f.p.y -= floor;
     // Translate the entire pose before solving either knee. A stationary
     // source ankle helps distinguish a support foot from a passing foot.
@@ -59,13 +88,14 @@ export function footSolver() {
       let weight = 0;
       sides.forEach((s, i) => {
         const state = states[i],
-          ankle = frame[s + "ankle"].p;
+          ankle = soles[i].point;
         const previous = state.raw;
         state.raw = ankle.clone();
         if (
           !previous ||
           !support[i] ||
-          ankle.y - ankleHeight > c.ground * 0.014
+          ankle.y > c.ground * 0.014 ||
+          state.heel !== soles[i].heel
         )
           return;
         const delta = previous.clone().sub(ankle);
@@ -85,15 +115,19 @@ export function footSolver() {
         f.p.x += correction.x;
         f.p.z += correction.z * Math.min(depth, 1);
       }
+      for (const { point } of soles) {
+        point.x += correction.x;
+        point.z += correction.z * Math.min(depth, 1);
+      }
     } else correction.set(0, 0, 0);
     sides.forEach((s, i) => {
       const foot = frame[s + "ankle"],
-        state = states[i],
-        pos = foot.p;
-      const h = Math.max(0, pos.y - ankleHeight),
-        raw = pos.clone();
-      const yaw = tracking ? (pose[s + "footYaw"] * rad * c.footTurn) / 100 : 0;
-      foot.q.copy(frame.pelvis.q).multiply(new Q().setFromAxisAngle(up, yaw));
+        state = states[i];
+      const { point: raw, flat, roll, offset } = soles[i];
+      const h = Math.max(0, raw.y);
+      foot.clearance = h;
+      foot.toeFlex = Math.max(0, roll);
+      const type = roll > 4 * rad ? "toe" : roll < -4 * rad ? "heel" : "sole";
       if (!tracking || !c.plant) {
         states[i] = {};
       } else {
@@ -103,6 +137,14 @@ export function footSolver() {
         const slow = speed < 0.48 || (stillness > 0.5 && speed < 1.5);
         const near = h <= c.ground * 0.01;
         if (dt > 0) {
+          // Heel and forefoot use different pivots. A change of pivot
+          // must not pull the ankle back to the old contact point.
+          if (state.heel !== soles[i].heel) {
+            state.locked = false;
+            state.mix = state.still = 0;
+          }
+          state.heel = soles[i].heel;
+          state.type = type;
           state.previous = raw;
           state.still = near && slow ? (state.still || 0) + dt : 0;
           if (
@@ -120,8 +162,8 @@ export function footSolver() {
             state.still > (stillness > 0.6 ? 0.022 : 0.055)
           ) {
             state.anchor = raw.clone();
-            state.anchor.y = ankleHeight;
-            state.orientation = foot.q.clone();
+            state.anchor.y = 0;
+            state.orientation = flat.clone();
             state.locked = true;
           }
           state.mix = clamp(
@@ -140,23 +182,20 @@ export function footSolver() {
         }
         if (state.mix > 0) {
           const weight = (state.mix * c.plant) / 100;
-          solveLeg(
-            frame[s + "hip"],
-            frame[s + "knee"],
-            foot,
-            raw.clone().lerp(state.anchor, weight),
-          );
-          foot.q.slerp(state.orientation, weight);
+          // Release orientation on a pivot while keeping the contact in
+          // place. A locked sole must never wind up against a spinning hip.
+          const hold =
+            clamp(1 - flat.angleTo(state.orientation) / (24 * rad), 0, 1) *
+            clamp(1 - Math.abs(roll) / (12 * rad), 0, 1);
+          const rotated = offset.clone().applyQuaternion(flat.clone().invert());
+          flat.slerp(state.orientation, weight * hold);
+          foot.q.copy(flat).multiply(new Q().setFromAxisAngle(pitch, roll));
+          const target = raw
+            .clone()
+            .lerp(state.anchor, weight)
+            .sub(rotated.applyQuaternion(flat));
+          solveLeg(frame[s + "hip"], frame[s + "knee"], foot, target);
         }
-      }
-      if (tracking) {
-        const lift = clamp((pos.y - ankleHeight) / 0.18, 0, 1);
-        foot.q.multiply(
-          new Q().setFromAxisAngle(
-            pitch,
-            (pose[s + "toe"] * rad * lift * c.footTurn) / 100,
-          ),
-        );
       }
     });
   }

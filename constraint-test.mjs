@@ -132,3 +132,40 @@ close(travel.offset(true).z, 0);
 travel.reset();
 assert.ok(!travel.calibrated);
 console.log("Scene travel, mirroring and recenter tests passed.");
+
+// A planted forefoot stays still when the heels rise. Both legs
+// retain their lengths and the lock follows the pad, not the ankle.
+{
+  const solver = footSolver();
+  function rise(toe, heelLift = 100) {
+    const f = { pelvis: part(0, 0.84, 0) };
+    for (const [s, x] of [
+      ["L", 0.1],
+      ["R", -0.1],
+    ]) {
+      f[s + "hip"] = part(x, 0.84, 0);
+      f[s + "knee"] = part(x, 0.456, 0.16);
+      f[s + "ankle"] = part(x, 0.072, 0);
+    }
+    solver.apply(
+      f,
+      true,
+      { ...rest, Ltoe: toe, Rtoe: toe },
+      { ...settings, plant: 100, heelLift },
+      1 / 60,
+    );
+    const foot = f.Lankle;
+    const ball = new V(0.026, -0.05, 0.13).applyQuaternion(foot.q).add(foot.p);
+    close(ball.y, 0.022);
+    close(ball.z, 0.13);
+    close(f.Lknee.p.distanceTo(foot.p), Math.hypot(0.384, 0.16));
+    return foot.p.y;
+  }
+  for (let i = 0; i < 15; i++) close(rise(20), 0.072);
+  for (let i = 27; i < 48; i++) rise(i);
+  assert.ok(rise(48) > 0.13);
+  assert.equal(solver.states[0].type, "toe");
+  assert.ok(solver.states.every((s) => s.locked));
+  close(rise(48, 0), 0.072);
+}
+console.log("Planted forefoot pivot and heel lift passed");

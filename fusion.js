@@ -10,7 +10,17 @@ const distance = (a, b, aspect) => Math.hypot((a.x - b.x) * aspect, a.y - b.y);
 // Use it for assignment only. Estimate geometric quality separately.
 export function associate(image, w, hands, aspect, history, time) {
   const d = (a, b) => distance(a, b, aspect);
-  const reach = clamp(d(image[11], image[12]) * 0.75, 0.11, 0.58);
+  // A side view foreshortens the shoulders, but a forearm is still
+  // roughly half the length of the torso.
+  const torso =
+    Math.min(w[23].visibility, w[24].visibility) > 0.55
+      ? (d(image[11], image[23]) + d(image[12], image[24])) / 2
+      : 0;
+  const reach = clamp(
+    Math.max(d(image[11], image[12]) * 0.75, torso * 0.5),
+    0.11,
+    0.58,
+  );
   const candidates = hands.filter(
     (h) =>
       h.size >= 6 &&

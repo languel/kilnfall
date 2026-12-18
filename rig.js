@@ -4,6 +4,9 @@ import { fingerKeys } from "./digits.js";
 export const dt = 1 / 240,
   rad = Math.PI / 180;
 export const clamp = (x, a, b) => Math.max(a, Math.min(x, b));
+// Signed shortest angular displacement, in degrees. Only world heading
+// can accumulate complete revolutions. Anatomical joints stay bounded.
+export const wrapDegrees = (x) => x - 360 * Math.floor((x + 180) / 360);
 export const sides = ["L", "R"];
 export const rest = {
   ...Object.fromEntries(faceKeys.map((k) => [k, 0])),
@@ -66,6 +69,8 @@ function build() {
   const joint = (name, axis, min, max, k, b, cap, type = "hinge") => {
     const r = type === "slide" ? 1 : rad;
     joints.push({ name, min: min * r, max: max * r, k, b, cap });
+    if (!Number.isFinite(max))
+      return `<joint name="${name}" type="${type}" axis="${axis}" limited="false"/>`;
     return `<joint name="${name}" type="${type}" axis="${axis}" range="${min * r} ${max * r}"/>`;
   };
   const link = (p, r, m, group = 1, mask = 2) =>
@@ -107,7 +112,7 @@ function build() {
   const xml = `<mujoco><compiler angle="radian"/><option gravity="0 -9.81 0" timestep="${dt}" integrator="implicitfast"/>
  <default><joint armature=".038" damping=".65" solreflimit=".009 1"/></default><worldbody>
  ${body("pelvis", "0 .998 -.049")}${joint("drop", "0 -1 0", -0.014, 0.38, 0, 4, 0, "slide")}${joint("back", "0 0 -1", -0.1, 0.26, 0, 4, 0, "slide")}
- ${joint("pelvisYaw", "0 1 0", -108, 108, 740, 56, 185)}
+ ${joint("pelvisYaw", "0 1 0", -Infinity, Infinity, 740, 56, 185)}
  ${link("0 .05 0", 0.117, 11)}
  ${body("torso", "0 .051 -.001")}${joint("turn", "0 1 0", -52, 52, 430, 35, 125)}${joint("lean", "0 0 1", -29, 29, 530, 42, 145)}${joint("bend", "1 0 0", -19, 48, 580, 48, 165)}
  <geom type="capsule" fromto="0 .06 0 0 .275 0" size=".122" mass="22" contype="1" conaffinity="6"/>
@@ -161,10 +166,13 @@ export function puppet(mj) {
         (goal[i] = clamp((cmd[name] || 0) * rad, min, max)),
     );
   }
+  let lastYaw, yawRate;
   function reset(initial = rest, settings) {
     mj.mj_resetData(model, data);
     data.eq_active.fill(tracking ? 0 : 1);
     target(initial, settings);
+    lastYaw = goal[index.pelvisYaw];
+    yawRate = 0;
     data.qpos.set(goal);
     mj.mj_forward(model, data);
   }
@@ -185,6 +193,15 @@ export function puppet(mj) {
         q[i] = goal[i];
         v[i] = 0;
       }
+    // Dampen relative to the moving heading during a spin. Bound the
+    // feed-forward rate and leave the anatomical joints and torque caps alone.
+    const yaw = goal[index.pelvisYaw];
+    const speed = clamp((yaw - lastYaw) / dt, -8, 8);
+    lastYaw = yaw;
+    yawRate =
+      tracking && !seated
+        ? yawRate + (speed - yawRate) * (1 - Math.exp(-dt / 0.042))
+        : 0;
     effort = 0;
     for (let i = 0; i < joints.length; i++) {
       const j = joints[i];
@@ -205,7 +222,7 @@ export function puppet(mj) {
           Math.sqrt(strength) *
           damping *
           (1 + 0.42 * (uncertainty[j.name] || 0)) *
-          v[i];
+          (v[i] - (i === index.pelvisYaw ? 0.72 * yawRate : 0));
       f[i] = clamp(torque, -j.cap, j.cap);
       effort = Math.max(effort, Math.abs(f[i]) / j.cap);
     }
