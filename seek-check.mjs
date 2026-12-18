@@ -1,0 +1,44 @@
+// Exercise cold seeks, rapid direction changes, resume, and revisiting
+// a recently played frame. Run against Vite or set SITE_URL to Pages.
+import { chromium, expect } from "@playwright/test";
+const browser = await chromium.launch({
+  channel: "chrome",
+  args: ["--enable-unsafe-swiftshader"],
+});
+try {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const el = (id) => page.locator("#" + id);
+  await page.goto(
+    (process.env.SITE_URL || "http://127.0.0.1:5193/") +
+      "?clip=betsy-ross-dance-1903",
+  );
+  await expect(el("record")).toBeEnabled({ timeout: 35000 });
+  async function seek(t) {
+    await el("clipTime").fill(String(t));
+    await expect(el("state")).toHaveText("Paused");
+    await expect(el("signal")).toHaveText("Frame tracked", { timeout: 10000 });
+    await expect(el("clipPosition")).toContainText(t.toFixed(1) + " /");
+    await expect(el("stance")).toContainText(/legs? tracked/);
+    console.log(t, await el("stance").innerText());
+  }
+  await seek(11.8);
+  await seek(1.4);
+  await seek(9);
+  await seek(4.2);
+  await el("clipTime").fill("7");
+  await el("clipTime").fill("14");
+  await seek(0);
+  await el("play").click();
+  await expect(el("signal")).toContainText("Tracking", { timeout: 10000 });
+  await page.waitForFunction(
+    () => document.querySelector("video").currentTime > 1.8,
+  );
+  await seek(1.4);
+  await el("play").click();
+  await expect(el("signal")).toContainText("Tracking", { timeout: 10000 });
+  expect(errors).toEqual([]);
+} finally {
+  await browser.close();
+}

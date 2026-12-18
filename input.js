@@ -5,6 +5,22 @@ import { retarget } from "./motion.js";
 import { expression } from "./face.js";
 import { handTargets, handSign } from "./hands.js";
 
+// A high kick foreshortens one leg. Measure both segments relative to
+// torso length, allowing a bent leg when the other leg is well resolved.
+function clearLegs(image, w, aspect) {
+  const distance = (a, b) =>
+    Math.hypot((image[a].x - image[b].x) * aspect, image[a].y - image[b].y);
+  const torso = (distance(11, 23) + distance(12, 24)) / 2;
+  const spans = [0, 1].map(
+    (i) => distance(23 + i, 25 + i) + distance(25 + i, 27 + i),
+  );
+  return (
+    Math.min(w[27].visibility, w[28].visibility) > 0.68 &&
+    Math.min(...spans) > Math.max(0.05, torso * 0.32) &&
+    Math.max(...spans) > torso * 0.7
+  );
+}
+
 // World points may be confident even when the joint lies outside the frame.
 export function solveInput(
   data,
@@ -36,7 +52,7 @@ export function solveInput(
   const support = (history[0] ??= {});
   const now = data.time ?? 0;
   const frame = data.mediaTime == null ? now : data.mediaTime * 1000;
-  if (frame < support.frame) {
+  if (!data.preview && frame < support.frame) {
     support.legFrames = 0;
     delete support.fullAt;
   }
@@ -44,15 +60,36 @@ export function solveInput(
   if (legs === 2 && ok(23, 24)) {
     if (!support.legFrames) support.startFrame = frame;
     support.legFrames = (support.legFrames || 0) + 1;
-    if (support.legFrames >= 3 && frame - support.startFrame >= 200)
+    // A paused preview may have only a short run after reacquisition.
+    // Require two distinct frames and visible, extended leg chains before
+    // accepting the selected frame early. Live acquisition stays stricter.
+    const span = Math.abs(frame - support.startFrame);
+    const clearPreview =
+      data.finalPreview &&
+      support.legFrames >= 2 &&
+      span >= 60 &&
+      clearLegs(image, w, data.aspect);
+    if ((support.legFrames >= 3 && span >= 200) || clearPreview)
       support.fullAt = now;
   } else support.legFrames = 0;
-  if (!legs || now < support.fullAt) delete support.fullAt;
-  const hips = ok(23, 24) && legs > 0 && now - support.fullAt < 450,
+  // A previously established dancer can briefly graze the bottom edge.
+  // Keep the thighs driven by visible knees, never by off-screen ankles.
+  const edge = [0, 1].map(
+    (i) =>
+      ok(23 + i, 25 + i) &&
+      image[27 + i].y > 1 &&
+      image[27 + i].y < 1.07 &&
+      image[27 + i].visibility > 0.55,
+  );
+  const supported = legs > 0 || edge.every(Boolean);
+  if (!supported || now < support.fullAt) delete support.fullAt;
+  const hips = ok(23, 24) && supported && now - support.fullAt < 450,
     shoulders = ok(11, 12);
   if (w)
     for (let i = 23; i < w.length; i++) {
-      if (!hips || (i >= 25 && !visibleLeg[(i - 25) % 2])) w[i].visibility = 0;
+      const side = (i - 25) % 2;
+      if (!hips || (i >= 25 && !visibleLeg[side] && !(i <= 26 && edge[side])))
+        w[i].visibility = 0;
     }
   // Occlusion can swap both sides for one frame. Suppress isolated
   // half-turns before they reach the wrist association and leg solvers.

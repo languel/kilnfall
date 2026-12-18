@@ -163,6 +163,20 @@ console.log(
   for (const t of [400, 500, 600]) track(t);
   const full = track(650);
   assert.equal(full.travel, true);
+  const previewHistory = [];
+  const inspect = (mediaTime, finalPreview) =>
+    solveInput(
+      { ...sample, preview: true, finalPreview, mediaTime },
+      false,
+      rest,
+      previewHistory,
+    );
+  assert.equal(inspect(0.08, false).travel, false);
+  assert.equal(inspect(0.08, true).travel, false);
+  assert.equal(inspect(0, true).travel, true);
+  sample.image[27].y = sample.image[28].y = 1.025;
+  assert.equal(track(675).label, "Hips tracked");
+  assert.equal(solveInput(sample, false, rest, []).portrait, true);
   sample.image[27].y = sample.image[28].y = 1.1;
   const seated = track(700);
   assert.equal(seated.travel, false);

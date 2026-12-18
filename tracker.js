@@ -1,6 +1,7 @@
 // Classic worker keeps synchronous inference away from the simulation and UI.
 self.exports = {};
 importScripts(new URL("./vision.js", self.location.href).href);
+let previewEpoch = -1;
 let detector,
   faceDetector,
   handDetector,
@@ -214,6 +215,60 @@ async function cropHands(img, pose, existing) {
   }
   return results;
 }
+// When the performer grazes an edge, retry with room around the image.
+// Keep the detector in the same coordinate space after acquisition.
+const variants = [
+  [1, "none"],
+  [0.75, "brightness(1.5)"],
+  [1, "brightness(1.5) contrast(1.45)"],
+];
+let variant = 0,
+  expanded,
+  poseTime = -Infinity,
+  lastRetry = -Infinity;
+function bodyPose(data) {
+  const { image, time } = data,
+    { width: w, height: h } = image;
+  let result;
+  for (let attempt = 0; attempt < variants.length; attempt++) {
+    if (attempt === 1) {
+      if (!data.recoverPose || (!data.preview && time - lastRetry < 180)) break;
+      lastRetry = time;
+    }
+    const index = (variant + attempt) % variants.length;
+    const [scale, filter] = variants[index];
+    let input = image;
+    if (index) {
+      if (!expanded || expanded.width !== w || expanded.height !== h)
+        expanded = new OffscreenCanvas(w, h);
+      const context = expanded.getContext("2d");
+      context.filter = "none";
+      context.fillStyle = "#444";
+      context.fillRect(0, 0, w, h);
+      context.filter = filter;
+      context.drawImage(
+        image,
+        ((1 - scale) * w) / 2,
+        ((1 - scale) * h) / 2,
+        w * scale,
+        h * scale,
+      );
+      input = expanded;
+    }
+    poseTime = Math.max(poseTime + 1, time);
+    result = detector.detectForVideo(input, poseTime);
+    if (!result.landmarks.length) continue;
+    variant = index;
+    if (scale !== 1)
+      for (const p of result.landmarks[0]) {
+        p.x = (p.x - 0.5) / scale + 0.5;
+        p.y = (p.y - 0.5) / scale + 0.5;
+        p.z /= scale;
+      }
+    break;
+  }
+  return result;
+}
 self.onmessage = async ({ data }) => {
   try {
     if (data === "init") {
@@ -273,9 +328,17 @@ self.onmessage = async ({ data }) => {
       postMessage({ ready: true });
       return;
     }
+    // Random access must not reuse a video ROI from another timestamp.
+    if (data.preview && previewEpoch !== data.epoch) {
+      previewEpoch = data.epoch;
+      variant = 0;
+      for (const model of [detector, handDetector, faceDetector])
+        if (model) await model.setOptions({ runningMode: "VIDEO" });
+    }
+
     const r = data.faceOnly
       ? { landmarks: [], worldLandmarks: [] }
-      : detector.detectForVideo(data.image, data.time);
+      : bodyPose(data);
     let face = null;
     const pose = r.landmarks[0],
       img = data.image;
@@ -405,6 +468,7 @@ self.onmessage = async ({ data }) => {
       time: data.time,
       mediaTime: data.mediaTime,
       preview: data.preview,
+      finalPreview: data.finalPreview,
       epoch: data.epoch,
     });
   } catch (e) {

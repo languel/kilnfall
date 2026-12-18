@@ -302,6 +302,51 @@ function showSource() {
   drawnImage = image;
   if (seekTo !== null) reviewVideo.currentTime = seekTo;
 }
+// Keep a bounded window of landmark observations, never source pixels.
+// Scrubbing back through a take should reuse what playback actually saw.
+const sourceFrames = [];
+function trackingMode() {
+  return [$("handsMode").value, $("faceMode").value, lab.active].join("/");
+}
+function previewSamples(target, direction) {
+  return [0.48, 0.4, 0.32, 0.24, 0.16, 0.08]
+    .map((d) => target + direction * d)
+    .filter((t) => t >= 0 && t < video.duration);
+}
+function finishSeek(frames) {
+  seekPending = false;
+  const now = performance.now(),
+    end = frames.at(-1);
+  if (!end.pose && !end.face && !end.hands.length) {
+    // A neighboring frame is context only. Never show its pose over a cut.
+    processFrame(end);
+    return;
+  }
+  lab.reset();
+  acceptFace = faceContinuity();
+  tracked = { ...rest };
+  portrait = null;
+  switchCount = 0;
+  for (const sample of frames) {
+    // Apply observations on the source clock independently of decoder speed.
+    const time = now - Math.abs(end.mediaTime - sample.mediaTime) * 1000;
+    const f = {
+      ...sample,
+      preview: true,
+      finalPreview: sample === end,
+      epoch,
+      time,
+      handTime: time - (sample.time - sample.handTime),
+    };
+    if (!acceptFace(f) && f.face) {
+      f.face = null;
+      f.measurement = null;
+      f.outline = null;
+    }
+    processFrame(f, sample === end);
+  }
+  if (!waiting) previewFrame();
+}
 let seekPending = false,
   previewFrame;
 function displaySourceTime() {
@@ -321,8 +366,22 @@ $("clipTime").oninput = () => {
   if (!paused) pause(true);
   resetTravel(true);
   startFile = false;
-  seekPending = true;
-  video.currentTime = Math.min(+$("clipTime").value, video.duration - 0.001);
+  const target = Math.min(+$("clipTime").value, video.duration - 0.001);
+  // Seek a second decoder so the source stays on the requested frame.
+  // At the start of the clip approach from the other direction.
+  const direction = target >= 0.24 ? -1 : 1;
+  const times = previewSamples(target, direction);
+  seekPending = {
+    target,
+    times,
+    frames: [],
+    direction,
+    after: performance.now() + 60,
+  };
+  if (reviewVideo.src !== url) reviewVideo.src = url;
+  $("signal").textContent = "Inspecting frame…";
+  canvas.width = 1;
+  video.currentTime = target;
   displaySourceTime();
 };
 function updateTime() {
@@ -348,6 +407,10 @@ function clearTake() {
   updateTake();
 }
 function pause(on) {
+  if (!on && seekPending) {
+    seekPending = false;
+    resetTravel(true);
+  }
   paused = on;
   if (take.recording && (paused || held)) take.lastTime = null;
   updateTake();
@@ -360,6 +423,7 @@ function pause(on) {
 }
 let download;
 function stop() {
+  sourceFrames.length = 0;
   download?.abort();
   seekPending = false;
   sourceView.width = 1;
@@ -551,24 +615,45 @@ async function source(type, file, film = "", entry = null) {
       }
       busy = false;
       if (held || take.playing || data.epoch !== epoch) return;
+      if (data.preview) {
+        if (!paused || !seekPending) return;
+        const job = seekPending;
+        job.frames.push(data);
+        if (!data.finalPreview) return;
+        // A cut or occlusion may leave no track approaching from the left.
+        // Try the opposite side once, always ending on the requested frame.
+        if (
+          job.direction < 0 &&
+          !data.face &&
+          !data.hands.length &&
+          !data.pose &&
+          video.duration - job.target > 0.24
+        ) {
+          job.direction = 1;
+          job.times = previewSamples(job.target, 1);
+          job.frames = [];
+          epoch++;
+          return;
+        }
+        finishSeek(job.frames);
+        return;
+      }
       if (!acceptFace(data) && data.face) {
         data.face = null;
         data.outline = null;
         data.faceSource = "checking new face";
       }
-      if (paused) {
-        if (data.preview) {
-          processFrame(data);
-          if (!waiting) previewFrame();
-        }
-        return;
-      }
+      if (paused) return;
       if (startFile && !paused) {
         startFile = false;
         video.play().catch(() => {});
       }
 
       if (data.face) data.measurement = measureFace(data);
+      if (mode === "file" && !sample) {
+        sourceFrames.push({ ...data, modeKey: trackingMode() });
+        if (sourceFrames.length > 480) sourceFrames.shift();
+      }
       if (take.recording) {
         if (take.append(data)) return loopTake();
         $("record").disabled = !take.ready;
@@ -615,7 +700,11 @@ function processFrame(data, display = true) {
   confidence = solved?.confidence || {};
   if (!waiting) {
     // Keep the full view during initial bilateral verification and on loops.
-    if (solved.acquiringLegs || solved.portrait === portrait) switchCount = 0;
+    if (data.preview && display) {
+      portrait = solved.portrait;
+      switchCount = 0;
+    } else if (solved.acquiringLegs || solved.portrait === portrait)
+      switchCount = 0;
     else if (portrait === null || ++switchCount >= 6) {
       anchor.reset();
       portrait = solved.portrait;
@@ -644,14 +733,16 @@ function processFrame(data, display = true) {
   }
   $("signal").textContent = take.playing
     ? "Loop · landmarks"
-    : !waiting
-      ? "Tracking · " +
-        (data.face ? "Face · " : "") +
-        Math.round(performance.now() - data.time) +
-        " ms"
-      : lastGood > 0
-        ? "Pose held · searching"
-        : "Show face or body";
+    : data.preview && !waiting
+      ? "Frame tracked"
+      : !waiting
+        ? "Tracking · " +
+          (data.face ? "Face · " : "") +
+          Math.round(performance.now() - data.time) +
+          " ms"
+        : lastGood > 0
+          ? "Pose held · searching"
+          : "Show face or body";
   if (display) drawOverlay(lastOverlay);
 }
 function drawOverlay(data) {
@@ -815,8 +906,56 @@ function drawOverlay(data) {
   }
 }
 async function detect(now, preview = false) {
-  if (!ready || busy || video.readyState < 2 || lastFrame === video.currentTime)
+  if (
+    !ready ||
+    busy ||
+    video.readyState < 2 ||
+    video.seeking ||
+    (!preview && lastFrame === video.currentTime)
+  )
     return;
+  let sourceImage = video,
+    mediaTime = video.currentTime;
+  if (preview) {
+    if (!seekPending.frames.length && !seekPending.checked) {
+      seekPending.checked = true;
+      const key = trackingMode();
+      const index = sourceFrames.findLastIndex(
+        (f) =>
+          f.modeKey === key &&
+          Math.abs(f.mediaTime - seekPending.target) < 0.02 &&
+          (f.pose || f.face),
+      );
+      if (index >= 0) {
+        const end = sourceFrames[index];
+        const frames = sourceFrames
+          .slice(Math.max(0, index - 15), index + 1)
+          .filter(
+            (f) =>
+              f.epoch === end.epoch &&
+              f.modeKey === key &&
+              end.mediaTime - f.mediaTime < 0.75,
+          );
+        if (frames.length >= 3 && end.mediaTime - frames[0].mediaTime > 0.2) {
+          lastFrame = video.currentTime;
+          finishSeek(frames);
+          return;
+        }
+      }
+    }
+    if (now < seekPending.after) return;
+    if (seekPending.times.length) {
+      sourceImage = reviewVideo;
+      mediaTime = seekPending.times[0];
+      if (reviewVideo.readyState < 1 || reviewVideo.seeking) return;
+      if (Math.abs(reviewVideo.currentTime - mediaTime) > 0.001) {
+        reviewVideo.currentTime = mediaTime;
+        return;
+      }
+      if (reviewVideo.readyState < 2) return;
+      seekPending.times.shift();
+    } else lastFrame = mediaTime;
+  }
   if (sample && video.currentTime >= 6) {
     video.currentTime = 2;
     return;
@@ -824,16 +963,15 @@ async function detect(now, preview = false) {
   if (mode === "file" && video.currentTime < lastFrame - 0.05)
     resetTravel(true);
   busy = true;
-  seekPending = false;
-  lastFrame = video.currentTime;
-  const mediaTime = lastFrame,
-    frameEpoch = epoch;
+  if (!preview) lastFrame = mediaTime;
+  const frameEpoch = epoch;
   const id = session;
   try {
     const image = sample
       ? await createImageBitmap(video, ...crop())
-      : await createImageBitmap(video);
-    if (id !== session) {
+      : await createImageBitmap(sourceImage);
+    if (id !== session || frameEpoch !== epoch) {
+      if (id === session) busy = false;
       image.close();
       return;
     }
@@ -843,6 +981,8 @@ async function detect(now, preview = false) {
         time: now,
         mediaTime,
         preview,
+        finalPreview: preview && sourceImage === video,
+        recoverPose: mode === "file" && (preview || travel.calibrated),
         epoch: frameEpoch,
         faceOnly:
           lab.active && !!$("film").value && $("faceMode").value !== "off",
