@@ -24,8 +24,9 @@ export async function stage(host, rig) {
   let portrait = false,
     upperBody = false,
     focus = "auto";
+  const followsTarget = () => focus !== "auto" && focus !== "full";
   function home(side = false) {
-    if (focus !== "auto") {
+    if (followsTarget()) {
       const x = focus === "L" ? 1 : focus === "R" ? -1 : 0;
       orbit.target.set(0, 1, 0);
       cam.position.set(side ? 5 : x * 3, 1, side ? 0 : 5);
@@ -34,7 +35,7 @@ export async function stage(host, rig) {
       orbit.update();
       return;
     }
-    if (portrait) {
+    if (portrait && focus === "auto") {
       orbit.target.set(0, upperBody ? 1.29 : 1.53, -0.03);
       cam.position.set(side ? 5 : 0, 1.58, side ? 0 : 5);
       cam.zoom = upperBody ? 1.8 : 3.85;
@@ -270,7 +271,7 @@ export async function stage(host, rig) {
     if (portrait !== motion.portrait) {
       portrait = motion.portrait;
       upperBody = motion.upperBody;
-      home();
+      if (focus !== "full") home();
     }
     const lab = motion.lab;
     const split = lab && lab.mode !== "single" && lab.mode !== "studio";
@@ -403,7 +404,7 @@ export async function stage(host, rig) {
       });
       lines.needsUpdate = true;
     }
-    if (focus !== "auto") {
+    if (followsTarget()) {
       const target =
         motion.steady && focus === "face"
           ? bind[4].clone().add(new V(0, 0.157, 0.119))
