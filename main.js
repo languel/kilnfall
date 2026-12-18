@@ -26,6 +26,12 @@ import { puppet, rest, dt, wrapDegrees } from "./rig.js";
 import { stage } from "./view.js";
 import { study } from "./motion.js";
 const $ = (id) => document.getElementById(id);
+if (
+  location.origin === "http://127.0.0.1:5193" &&
+  new URLSearchParams(location.search).get("gnm") === "1"
+) {
+  $("faceMode").add(new Option("GNM Edge", "gnm", true, true), 2);
+}
 const icons = () =>
   createIcons({
     icons: {
@@ -778,11 +784,12 @@ function drawOverlay(data) {
         c.fillRect(x * width - size, y * height - size, 2 * size, 2 * size);
   }
   if (lab.active && data.face?.mesh) {
-    const m = data.face.mesh;
+    const m = data.face.gnm ?? data.face.mesh;
     c.fillStyle = "#a9f7dfca";
     const r = Math.max(1.1 / zoom, height * 0.0013);
     for (let i = 0; i < m.length; i += 3)
       c.fillRect(m[i] * width - r, m[i + 1] * height - r, r * 2, r * 2);
+    if (data.face.gnm) return;
     c.strokeStyle = "#ffe694";
     c.lineWidth = 1.5 / zoom;
     for (const path of [

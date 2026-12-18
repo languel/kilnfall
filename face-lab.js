@@ -83,7 +83,7 @@ export function labSession(take) {
       pair = step(data, neutral, controls());
       $("neutral").disabled = !neutral && !(data.measurement?.quality > 0.36);
       $("faceQuality").textContent = data.measurement
-        ? data.face.mesh.length / 3 +
+        ? (data.face.gnm ?? data.face.mesh).length / 3 +
           " points · " +
           Math.round(data.measurement.pixels) +
           " px eye span"

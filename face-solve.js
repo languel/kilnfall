@@ -5,6 +5,69 @@ const unit = (x) => Math.max(0, Math.min(1, x));
 const mix = (a, b, t) => a + (b - a) * t;
 const sides = ["Left", "Right"];
 
+// Google GLR Edge XXS v4 output slots, not GNM vertex IDs. Work in
+// pixels so the crop aspect, head roll and the two model scales cancel.
+function blendGNM(metrics, face, width, height, pixels) {
+  const g = face.gnm;
+  if (g?.length !== 729 * 3) return;
+  const x = (i) => g[i * 3] * width,
+    y = (i) => g[i * 3 + 1] * height;
+  const dx = x(175) - x(546),
+    dy = y(175) - y(546);
+  const span = Math.hypot(dx, dy);
+  // Reject a different subject or a crop that drifted off the face.
+  if (
+    !(span > 32) ||
+    [
+      [546, 33],
+      [175, 263],
+    ].some(
+      ([a, b]) =>
+        Math.hypot(
+          x(a) - face.mesh[3 * b] * width,
+          y(a) - face.mesh[3 * b + 1] * height,
+        ) >
+        pixels * 0.16,
+    )
+  )
+    return;
+  const vertical = (i, j) =>
+    ((y(j) - y(i)) * dx - (x(j) - x(i)) * dy) / (span * span);
+  function add(key, value, ...ids) {
+    const sigma = Math.max(...ids.map((i) => g[i * 3 + 2])) / span;
+    if (!Number.isFinite(value + sigma) || sigma < 0) return;
+    metrics[key] = mix(
+      metrics[key],
+      value,
+      0.85 * unit((0.045 - sigma) / 0.03),
+    );
+  }
+  for (const [side, a, b, u, l] of [
+    ["Left", 186, 175, 170, 179],
+    ["Right", 546, 557, 541, 550],
+  ]) {
+    const eye = Math.hypot(x(b) - x(a), y(b) - y(a)) / span;
+    if (eye > 0.16 && eye < 0.46)
+      add("lid" + side, Math.max(0, vertical(u, l) / eye), a, b, u, l);
+  }
+  const gap = vertical(226, 233);
+  if (gap >= -0.03 && gap < 0.65) {
+    add("gap", Math.max(0, gap), 226, 233);
+    for (const [side, i] of [
+      ["Left", 135],
+      ["Right", 510],
+    ])
+      add(
+        "corner" + side,
+        (vertical(i, 226) + vertical(i, 233)) / 2,
+        i,
+        226,
+        233,
+      );
+    add("width", Math.hypot(x(135) - x(510), y(135) - y(510)) / span, 135, 510);
+  }
+}
+
 // Use the outer eye corners as a local ruler. Project features into a head
 // frame so a roll, a zoom or a slight nod doesn't read as a new expression.
 export function measureFace({ face, aspect, height }) {
@@ -39,6 +102,7 @@ export function measureFace({ face, aspect, height }) {
     metrics["irisX" + side] = (X(iris) - (X(a) + X(b)) / 2) / eye;
     metrics["irisY" + side] = (Y(iris) - (Y(upper) + Y(lower)) / 2) / eye;
   }
+  if (face.gnm) blendGNM(metrics, face, aspect * height, height, pixels);
   let visible = 0;
   for (let i = 0; i < mesh.length; i += 3)
     if (mesh[i] >= 0 && mesh[i] <= 1 && mesh[i + 1] >= 0 && mesh[i + 1] <= 1)

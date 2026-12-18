@@ -269,6 +269,60 @@ function bodyPose(data) {
   }
   return result;
 }
+// Use the current MediaPipe face for framing, never a previous video frame.
+let gnmContext,
+  retryAt = 0;
+async function gnmLandmarks(image, face) {
+  if (
+    self.location.origin !== "http://127.0.0.1:5193" ||
+    performance.now() < retryAt
+  )
+    return "MediaPipe · GNM offline";
+  const xs = [],
+    ys = [];
+  for (let i = 0; i < 468; i++) {
+    xs.push(face.mesh[i * 3] * image.width);
+    ys.push(face.mesh[i * 3 + 1] * image.height);
+  }
+  const left = Math.min(...xs),
+    top = Math.min(...ys);
+  const w = Math.max(...xs) - left,
+    h = Math.max(...ys) - top;
+  if (Math.min(w, h) < 80) return "MediaPipe · small";
+  const side = 1.35 * Math.max(w, h);
+  const x = left + (w - side) / 2,
+    y = top + (h - side) / 2;
+  try {
+    const start = performance.now();
+    const c = (gnmContext ??= new OffscreenCanvas(448, 448).getContext("2d", {
+      willReadFrequently: true,
+    }));
+    c.fillStyle = "black";
+    c.fillRect(0, 0, 448, 448);
+    c.drawImage(image, x, y, side, side, 0, 0, 448, 448);
+    const response = await fetch("http://127.0.0.1:5195/landmarks", {
+      method: "POST",
+      body: c.getImageData(0, 0, 448, 448).data,
+      redirect: "error",
+      signal: AbortSignal.timeout(180),
+    });
+    if (!response.ok) throw Error("GNM unavailable");
+    const points = new Float32Array(await response.arrayBuffer());
+    if (points.length !== 729 * 3 || !points.every(Number.isFinite))
+      return "MediaPipe · invalid GNM";
+    for (let i = 0; i < points.length; i += 3) {
+      points[i] = (x + (points[i] * side) / 448) / image.width;
+      points[i + 1] = (y + (points[i + 1] * side) / 448) / image.height;
+      points[i + 2] *= side / 448; // sigma in source pixels
+    }
+    face.gnm = points;
+    return "GNM · " + Math.round(performance.now() - start) + " ms";
+  } catch {
+    retryAt = performance.now() + 3000;
+    return "MediaPipe · GNM offline";
+  }
+}
+
 self.onmessage = async ({ data }) => {
   try {
     if (data === "init") {
@@ -351,6 +405,7 @@ self.onmessage = async ({ data }) => {
     const tryFace =
       data.faceMode !== "off" &&
       (data.faceMode === "full" ||
+        data.faceMode === "gnm" ||
         !pose ||
         pose[0].visibility < 0.5 ||
         eyes >= 12);
@@ -386,6 +441,8 @@ self.onmessage = async ({ data }) => {
         console.warn("Face unavailable", err);
       }
     }
+    const gnmStatus =
+      face && data.faceMode === "gnm" ? await gnmLandmarks(img, face) : null;
     const source = data.faceOnly ? "off" : handMode(data.handsMode, pose, img);
     if (source !== lastSource || data.epoch !== lastEpoch) {
       fallback = false;
@@ -455,7 +512,7 @@ self.onmessage = async ({ data }) => {
         : data.faceMode === "off"
           ? "off"
           : face
-            ? "detected"
+            ? gnmStatus || "detected"
             : tryFace
               ? "searching"
               : "small",

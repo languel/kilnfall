@@ -257,3 +257,32 @@ assert.equal(solvePortrait(1130, 0.7, "fixed"), 0);
 console.log(
   "Portrait dead zone, supported motion, weak outline hold, mirror and fixed torso passed",
 );
+
+// GNM evidence is per feature. A noisy lip must not suppress a clear lid.
+const edge = structuredClone(sample);
+const g = (edge.face.gnm = new Float32Array(729 * 3));
+for (const [slot, id] of [
+  [546, 33],
+  [175, 263],
+  [186, 362],
+  [557, 133],
+  [170, 386],
+  [179, 386],
+  [541, 159],
+  [550, 145],
+  [226, 13],
+  [233, 14],
+  [135, 291],
+  [510, 61],
+])
+  g.set([mesh[id * 3], mesh[id * 3 + 1], 1], slot * 3);
+g[233 * 3 + 1] += 0.08;
+const measured = measureFace(edge).metrics;
+assert.ok(
+  measured.gap > 0.15 && measured.lidLeft < 0.08 && measured.lidRight > 0.35,
+);
+g[233 * 3 + 2] = 50;
+assert.equal(measureFace(edge).metrics.gap, 0);
+assert.ok(measureFace(edge).metrics.lidLeft < 0.08);
+g[546 * 3] = 0.05;
+assert.deepEqual(measureFace(edge), sample.measurement);

@@ -132,3 +132,21 @@ With the local server running, `node wardrobe-check.mjs` captures the face, hair
 Run `npm test` for 20 seconds of scripted movement, torque checks, study anchor drift, soft limit overshoot, contact detection, independent leg lifts, mirrored retargeting, mode switching gain stress tests, foot locks and release, finger curl and shoulder constraints. Run `node tuning-check.mjs` with the server and sample available for a controller and tooltip check. With the dev server running and Chrome installed, `node browser.mjs` exercises the controls, video, tracking and a synthetic camera in headless Chrome. It writes local screenshots. `npm run build` creates a local production build for serving at the root of a loopback HTTP server.
 
 With the dev server running, `node travel-check.mjs` checks the scene controls. Run `node sample-track.mjs && node drift.mjs` for the local sliding comparison. The first command records detected sample landmarks in an ignored log. The second replays them through MuJoCo and compares mean horizontal ankle speed while the source ankle has high stillness confidence and the rendered ankle is low. This diagnostic uses the same detection cues as the controller, so it cannot independently validate foot contact or the distance traveled.
+
+## Local GNM Edge experiment
+
+This opt-in Face lab mode uses [Google GNM Prediction](https://github.com/google/GNM/tree/5ab1f4a650fd3e324e7550373461057c73b05065/gnm/prediction) GLR Edge XXS v4. MediaPipe locates the face and supplies pose and expression scores. The solved response blends in GNM eyelid apertures, inner lip separation, mouth width and corner heights based on predicted uncertainty. The landmark overlay shows the 729 GNM samples. The direct response and exported MediaPipe mesh keep their existing format. This experiment does not run the GNM 3D fitter or change the character mesh.
+
+With Python 3.12 and uv, run these commands from this repository. The first launch downloads the model and dependencies.
+
+```sh
+git clone https://github.com/google/GNM.git ../GNM
+git -C ../GNM checkout 5ab1f4a650fd3e324e7550373461057c73b05065
+uv venv --python 3.12 ../GNM/.venv
+uv pip install --python ../GNM/.venv/bin/python -e '../GNM[predict]'
+../GNM/.venv/bin/python gnm_local.py
+```
+
+Run `npm run dev` in another terminal after the usual studio setup. Open [speech](http://127.0.0.1:5193/?lab=face&gnm=1&clip=speech) or [wink](http://127.0.0.1:5193/?lab=face&gnm=1&clip=wink). Switch **Face → Auto** for the baseline. For a clean comparison, clear any neutral calibration before switching. The GNM option only appears on the local studio with `gnm=1`. While selected, it sends 448 × 448 face crops to the local Python process on port 5195. The service keeps no recordings. Small crops, timeouts and service failures fall back to MediaPipe. Stop the service with Ctrl+C.
+
+Run `node gnm-check.mjs` with Chrome and both services running to measure worker latency on the two clips and test offline fallback. The measurements exclude rendering. Peak differences describe signal range, not tracking accuracy.
