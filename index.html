@@ -97,7 +97,10 @@
             <button class="on" id="demo">
               <i data-lucide="activity"></i>Study</button
             ><button id="camera"><i data-lucide="video"></i>Camera</button
-            ><button id="file" title="Open a local video or search Médiathèque">
+            ><button
+              id="file"
+              title="Open a local video, ASL hand study or Médiathèque clip"
+            >
               <i data-lucide="file-video"></i>Video
             </button>
           </div>
@@ -418,6 +421,17 @@
         </button>
         <button id="closePicker" aria-label="Close video picker">×</button>
       </div>
+      <div class="facets" role="group" aria-label="Video library">
+        <button id="catalogTab" aria-pressed="true">Médiathèque</button>
+        <button id="aslTab" aria-pressed="false">ASL hand studies</button>
+      </div>
+      <div id="aslPanel" hidden>
+        <p>
+          Public-domain ASL excerpts · Select a clip to track it or open its
+          original below.
+        </p>
+        <div id="aslGrid"></div>
+      </div>
       <div class="catalogSearch">
         <input
           id="catalogQuery"
@@ -431,7 +445,7 @@
           <option value="all">Whole catalog</option>
         </select>
       </div>
-      <div class="facets" aria-label="Filter by tag">
+      <div class="facets" data-filter aria-label="Filter by tag">
         <button data-tag="solo" aria-pressed="false">Solo</button>
         <button data-tag="face" aria-pressed="false">Face</button>
         <button data-tag="hands" aria-pressed="false">Hands</button>

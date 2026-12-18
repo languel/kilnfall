@@ -150,3 +150,9 @@ uv pip install --python ../GNM/.venv/bin/python -e '../GNM[predict]'
 Run `npm run dev` in another terminal after the usual studio setup. Open [speech](http://127.0.0.1:5193/?lab=face&gnm=1&clip=speech) or [wink](http://127.0.0.1:5193/?lab=face&gnm=1&clip=wink). Switch **Face → Auto** for the baseline. For a clean comparison, clear any neutral calibration before switching. The GNM option only appears on the local studio with `gnm=1`. While selected, it sends 448 × 448 face crops to the local Python process on port 5195. The service keeps no recordings. Small crops, timeouts and service failures fall back to MediaPipe. Stop the service with Ctrl+C.
 
 Run `node gnm-check.mjs` with Chrome and both services running to measure worker latency on the two clips and test offline fallback. The measurements exclude rendering. Peak differences describe signal range, not tracking accuracy.
+
+## ASL hand studies
+
+Choose **Video → ASL hand studies** for six local excerpts from three public-domain ASL presentations. The picker links to each original and lists the time range. The clips live in Kilnfall independently of Médiathèque. They retain the original 1080-pixel height and frame rate, with the sides cropped and audio removed. See NOTICE.txt for credits.
+
+Start with [palm rotation](https://languel.github.io/kilnfall/?clip=asl-palm-turn) at 0.5×, then try [crossing and release](https://languel.github.io/kilnfall/?clip=asl-cross-and-release) to check occlusion and hand identity. Select **Left hand** or **Right hand** for a closer view. The footage is unannotated. Clip titles describe movements and do not assign sign meanings.

@@ -1,3 +1,4 @@
+import { renderStudies } from "./asl.js";
 // Same catalog fields and #tag convention as Threeditor's asset browser.
 export const base = "https://languel.github.io/mediatheque/";
 const fold = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -139,10 +140,32 @@ export function videoPicker(select) {
       $("retryCatalog").hidden = false;
     }
   }
+  renderStudies($("aslGrid"), (entry) => {
+    dialog.close();
+    select(entry);
+  });
+  const catalogParts = dialog.querySelectorAll(
+    ".catalogSearch, .facets[data-filter], .catalogInfo, #catalogGrid",
+  );
+  function library(asl) {
+    $("catalogTab").ariaPressed = String(!asl);
+    $("aslTab").ariaPressed = String(asl);
+    $("aslPanel").hidden = !asl;
+    for (const el of catalogParts) el.hidden = asl;
+    if (!asl) {
+      query.focus();
+      if (!records) load();
+    }
+  }
+  $("aslTab").onclick = () => library(true);
+  $("catalogTab").onclick = () => library(false);
   $("file").onclick = () => {
     dialog.showModal();
-    query.focus();
-    if (!records) load();
+    library(
+      !$("aslPanel").hidden ||
+        new URLSearchParams(location.search).get("clip")?.startsWith("asl-") ===
+          true,
+    );
   };
   $("retryCatalog").onclick = load;
   $("closePicker").onclick = () => dialog.close();

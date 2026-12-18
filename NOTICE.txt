@@ -34,3 +34,20 @@ baked visibility, custom materials, eyes, teeth and facial animation.
 Optional film references stream from https://languel.github.io/mediatheque/
 Demenÿ, Je vous aime (1891), Fred Ott's Sneeze (1894),
 The Cabinet of Dr. Caligari (1920) and Metropolis (1927).
+
+ASL hand studies
+Silent, cropped excerpts of U.S. public-domain signing footage for motion
+reference. Clip titles describe visible movement, not translations. The
+original programs are linked below. No agency endorsement is implied.
+
+CDC, 2020. Do Your Part to Slow the Spread of COVID-19, ASL Video Series.
+Amy E. Peterson. 00:29–00:36 and 00:46–00:54.
+https://commons.wikimedia.org/wiki/File:ASL_Video_Series-_COVID-19_Do_Your_Part_to_Slow_the_Spread.webm
+
+FEMA, 2018. What is FEMA? Video by Eliezer Hernandez.
+00:13–00:20 and 00:32–00:40.
+https://www.dvidshub.net/video/592079/fema
+
+FEMA, 2018. Hurricane Florence Preparedness PSA. Video by Raymond Piper.
+00:11–00:18 and 00:34–00:41.
+https://www.dvidshub.net/video/624790/fema-accessible-hurricane-florence-preparedness-psa

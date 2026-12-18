@@ -6,3 +6,4 @@ dist/
 *.mp4
 *.webm
 .DS_Store
+!asl/*.mp4

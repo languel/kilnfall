@@ -1096,3 +1096,42 @@ body:not(.lab-active) #faceLibrary {
     padding: 6px 8px;
   }
 }
+
+#aslPanel {
+  flex: 1;
+  overflow: auto;
+}
+#aslPanel p {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0 0 12px;
+}
+#aslGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+  gap: 16px 12px;
+  padding: 3px;
+}
+#aslGrid button {
+  display: grid;
+  gap: 6px;
+  text-align: left;
+  font-size: 13px;
+  width: 100%;
+}
+#aslGrid button:hover {
+  color: var(--hot);
+}
+#aslGrid img {
+  background: #222;
+  width: 100%;
+  height: clamp(120px, 22vh, 200px);
+  object-fit: contain;
+  border-radius: 8px;
+}
+#aslGrid a {
+  display: inline-block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}

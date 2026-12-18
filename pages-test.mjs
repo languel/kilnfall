@@ -24,6 +24,22 @@ try {
   await expect(page.locator("#state")).toHaveText("Running", {
     timeout: 30000,
   });
+  await page.click("#file");
+  await page.click("#aslTab");
+  await expect(page.locator("#aslGrid button")).toHaveCount(6);
+  await expect(page.locator("#aslGrid a")).toHaveCount(6);
+  await page.locator("#aslGrid button").first().click();
+  await expect(page).toHaveURL(/clip=asl-circle-and-spread/);
+  await expect(page.locator("#monitor video")).toHaveJSProperty(
+    "videoHeight",
+    1080,
+    { timeout: 15000 },
+  );
+  await expect(page.locator("#filmLink")).toHaveAttribute(
+    "href",
+    /commons.wikimedia.org/,
+  );
+  await page.click("#stop");
   await page.click("#sample");
   await expect(page.locator("#signal")).toContainText("Tracking", {
     timeout: 45000,

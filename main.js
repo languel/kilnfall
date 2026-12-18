@@ -1,3 +1,4 @@
+import { handStudies } from "./asl.js";
 import { base, loadCatalog, videoPicker } from "./library.js";
 import { labSession } from "./face-lab.js";
 import { faceContinuity, measureFace } from "./face-solve.js";
@@ -1508,6 +1509,8 @@ async function run() {
   const clip = new URLSearchParams(location.search).get("clip");
   if (!clip) return;
   if (Object.hasOwn(films, clip)) return source("file", null, clip);
+  const studyClip = handStudies.find((r) => r.id === clip);
+  if (studyClip) return source("file", null, "", studyClip);
   const change = sourceChange;
   try {
     const entry = (await loadCatalog()).find((r) => r.id === clip && r.media);
