@@ -95,6 +95,17 @@ try {
   close(target("Lraise"), 20);
   assert.ok(target("Lroll") >= -24 && target("Llift") <= 134);
   close(target("Rraise"), target("Lraise"));
+  // Force the thighs and shins inward. Check actual separation after
+  // settling rather than relying on the contact counter alone.
+  r.setTracking(true);
+  r.target({ ...rest, Lspread: -24, Rspread: -24 });
+  for (let i = 0; i < 240; i++) r.step();
+  const gap = (part) =>
+    r.data.xpos[3 * r.bodies["L" + part]] -
+    r.data.xpos[3 * r.bodies["R" + part]];
+  assert.ok(r.data.ncon >= 2);
+  assert.ok(gap("knee") > 0.135);
+  assert.ok(gap("ankle") > 0.095);
 } finally {
   r.dispose();
 }
@@ -169,3 +180,111 @@ console.log("Scene travel, mirroring and recenter tests passed.");
   close(rise(48, 0), 0.072);
 }
 console.log("Planted forefoot pivot and heel lift passed");
+
+// Image points in metres per frame height. A toe pivot, a single kick
+// and a squat must not be mistaken for both feet leaving the floor.
+import { supportTracker } from "./support.js";
+{
+  const tracker = supportTracker();
+  const frame = (
+    t,
+    torso,
+    left,
+    right,
+    toe = left,
+    hideRightToe = false,
+    yaw = 0,
+  ) => {
+    const obs = Array.from({ length: 33 }, () => ({
+      visibility: 1,
+      x: 0.5,
+      y: 0.5,
+    }));
+    for (const i of [0, 1]) {
+      const foot = i ? right : left;
+      obs[11 + i].y = 0.24 - torso;
+      obs[23 + i].y = 0.49 - torso;
+      obs[25 + i].y = 0.68 - foot;
+      obs[27 + i].y = 0.86 - foot;
+      obs[29 + i].y = 0.89 - foot;
+      obs[31 + i].y = 0.9 - (i ? foot : toe);
+    }
+    if (hideRightToe) obs[32].visibility = 0;
+    obs[23].x += 0.1 * Math.cos(yaw);
+    obs[23].z = 0.1 * Math.sin(yaw);
+    obs[24].z = 0;
+    tracker.observe(obs, t, 1, obs);
+    return tracker.read(false);
+  };
+  frame(0, 0, 0, 0);
+  const pivot = frame(0.08, 0.07, 0.06, 0, 0);
+  close(pivot.height, 0);
+  close(pivot.release[0], 0);
+  const kick = frame(0.16, 0.09, 0.18, 0);
+  close(kick.height, 0);
+  assert.ok(kick.release[0] > 0.9);
+  close(tracker.read(true).release[0], 0);
+  assert.equal(tracker.read(true).release[1], kick.release[0]);
+  frame(0.24, -0.1, 0, 0);
+  close(frame(0.32, 0, 0, 0).height, 0);
+  const jump = frame(0.4, 0.1, 0.1, 0.1);
+  assert.equal(jump.phase, "Takeoff");
+  close(jump.height, 0.1);
+  assert.equal(frame(0.48, 0.15, 0.15, 0.15).phase, "Airborne");
+  assert.equal(frame(0.56, 0.05, 0.05, 0.05).phase, "Landing");
+  close(frame(0.64, 0, 0, 0).height, 0);
+  close(frame(0.1, 0.12, 0.12, 0.12).height, 0);
+  tracker.reset();
+  close(tracker.read().height, 0);
+  frame(0, 0, 0, 0, 0, true);
+  close(frame(0.1, 0.09, 0.08, 0.08, 0, true).height, 0);
+  tracker.reset();
+  frame(0, 0, 0, 0);
+  close(frame(0.1, 0.1, 0.1, 0.1, 0.1, false, Math.PI / 2).height, 0);
+}
+{
+  const solver = footSolver();
+  function step(height = 0, release = [0, 0], options = {}) {
+    const f = { pelvis: part(0, 0.84, 0) };
+    for (const [s, x] of [
+      ["L", 0.1],
+      ["R", -0.1],
+    ]) {
+      f[s + "hip"] = part(x, 0.84, 0);
+      f[s + "knee"] = part(x, 0.456, 0.16);
+      f[s + "ankle"] = part(x, 0.072, 0);
+    }
+    solver.apply(
+      f,
+      true,
+      rest,
+      { ...settings, ...options },
+      1 / 60,
+      [1, 1],
+      1,
+      { height, release },
+    );
+    return f;
+  }
+  for (let i = 0; i < 15; i++) step();
+  assert.ok(solver.states.every((s) => s.locked));
+  step(0, [1, 0], { pushOff: 0 });
+  assert.ok(solver.states[0].locked);
+  step(0, [1, 0]);
+  assert.ok(!solver.states[0].locked && solver.states[1].locked);
+  for (let i = 0; i < 12; i++) step(0.14);
+  const air = step(0.14);
+  assert.ok(solver.states.every((s) => !s.locked));
+  assert.ok(air.Lankle.clearance > 0.13 && air.Rankle.clearance > 0.13);
+  close(air.pelvis.p.y - 0.84, air.Lankle.clearance);
+  for (let i = 0; i < 30; i++) step();
+  assert.ok(solver.states.every((s) => s.locked));
+  close(step(0.1, [0, 0], { jump: 0 }).Lankle.clearance, 0);
+  // Move the stale left anchor into the right shin. IK must yield.
+  solver.states[0].anchor.x = -0.07;
+  step(0, [0, 0], { plant: 100, release: 24 });
+  assert.ok(!solver.states[0].locked);
+}
+console.log(
+  "Foot release, airborne clearance, landing and lock conflicts passed",
+);

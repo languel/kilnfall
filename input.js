@@ -77,7 +77,7 @@ export function solveInput(
   const edge = [0, 1].map(
     (i) =>
       ok(23 + i, 25 + i) &&
-      image[27 + i].y > 1 &&
+      image[27 + i].y > 0.96 &&
       image[27 + i].y < 1.07 &&
       image[27 + i].visibility > 0.55,
   );

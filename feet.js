@@ -1,4 +1,4 @@
-import { Vector3 as V, Quaternion as Q } from "three";
+import { Ray, Line3, Vector3 as V, Quaternion as Q } from "three";
 import { sides, rad, clamp } from "./rig.js";
 const up = new V(0, 1, 0),
   pitch = new V(1, 0, 0);
@@ -40,14 +40,71 @@ export function solveLeg(hip, knee, ankle, target) {
   rotateSegment(hip, thigh, upper);
   rotateSegment(knee, shin, lower);
 }
+// A visual lock runs after MuJoCo. Check the same leg capsules before
+// accepting its correction so an old anchor cannot push through a shin.
+const ray = new Ray(),
+  segment = new Line3(),
+  closest = new V();
+function segmentDistance(a, b, c, d) {
+  ray.origin.copy(a);
+  ray.direction.subVectors(b, a).normalize();
+  const d2 = ray.distanceSqToSegment(c, d, closest);
+  if (a.distanceToSquared(closest) <= a.distanceToSquared(b))
+    return Math.sqrt(Math.max(0, d2));
+  segment.set(c, d);
+  return b.distanceTo(segment.closestPointToPoint(b, true, closest));
+}
+function legGap(f) {
+  const a = f.Lhip.p,
+    b = f.Lknee.p,
+    c = f.Lankle.p,
+    d = f.Rhip.p,
+    e = f.Rknee.p,
+    g = f.Rankle.p;
+  return Math.min(
+    segmentDistance(a, b, d, e) - 0.138,
+    segmentDistance(b, c, e, g) - 0.098,
+    segmentDistance(a, b, e, g) - 0.118,
+    segmentDistance(b, c, d, e) - 0.118,
+  );
+}
+function plantLeg(frame, s, foot, target, state) {
+  const hip = frame[s + "hip"],
+    knee = frame[s + "knee"];
+  const before = legGap(frame);
+  const ankle = foot.p.clone(),
+    joint = knee.p.clone(),
+    upper = hip.q.clone(),
+    lower = knee.q.clone();
+  solveLeg(hip, knee, foot, target);
+  if (legGap(frame) < Math.min(-0.003, before - 0.001)) {
+    foot.p.copy(ankle);
+    knee.p.copy(joint);
+    hip.q.copy(upper);
+    knee.q.copy(lower);
+    state.locked = false;
+    state.still = state.mix = 0;
+  }
+}
 export function footSolver() {
   const states = sides.map(() => ({}));
   const correction = new V();
+  let elevation = 0;
   function reset() {
+    elevation = 0;
     correction.set(0, 0, 0);
     states.forEach((_, i) => (states[i] = {}));
   }
-  function apply(frame, tracking, pose, c, dt, support = null, depth = 1) {
+  function apply(
+    frame,
+    tracking,
+    pose,
+    c,
+    dt,
+    support = null,
+    depth = 1,
+    contact = null,
+  ) {
     // The heel and foot-index landmarks sit at different heights even
     // during quiet standing. Keep a dead zone before declaring a toe rise.
     // SOMA's ball joint is 13 cm forward and 5 cm below the ankle.
@@ -78,7 +135,20 @@ export function footSolver() {
         point: foot.p.clone().add(offset),
       };
     });
-    const floor = tracking ? Math.min(...soles.map((s) => s.point.y)) : 0;
+    const targetLift =
+      tracking && contact ? (contact.height * (c.jump ?? 100)) / 100 : 0;
+    if (!tracking || !contact || c.jump === 0) elevation = 0;
+    else if (dt > 0)
+      elevation += (targetLift - elevation) * (1 - Math.exp(-dt / 0.043));
+    else if (!states[0].previous) elevation = targetLift;
+    if (elevation < 0.001) elevation = 0;
+    const flying = targetLift > 0 || elevation > 0.012;
+    const departing = (i) =>
+      flying ||
+      (contact?.release[i] ?? 0) > 1 - (0.55 * (c.pushOff ?? 100)) / 100;
+    const floor = tracking
+      ? Math.min(...soles.map((s) => s.point.y)) - elevation
+      : 0;
     for (const sole of soles) sole.point.y -= floor;
     for (const f of Object.values(frame)) f.p.y -= floor;
     // Translate the entire pose before solving either knee. A stationary
@@ -92,6 +162,7 @@ export function footSolver() {
         const previous = state.raw;
         state.raw = ankle.clone();
         if (
+          departing(i) ||
           !previous ||
           !support[i] ||
           ankle.y > c.ground * 0.014 ||
@@ -139,14 +210,15 @@ export function footSolver() {
         if (dt > 0) {
           // Heel and forefoot use different pivots. A change of pivot
           // must not pull the ankle back to the old contact point.
-          if (state.heel !== soles[i].heel) {
+          if (departing(i) || state.heel !== soles[i].heel) {
             state.locked = false;
             state.mix = state.still = 0;
           }
           state.heel = soles[i].heel;
           state.type = type;
           state.previous = raw;
-          state.still = near && slow ? (state.still || 0) + dt : 0;
+          state.still =
+            !departing(i) && near && slow ? (state.still || 0) + dt : 0;
           if (
             state.locked &&
             (h > c.ground * 0.014 ||
@@ -194,7 +266,7 @@ export function footSolver() {
             .clone()
             .lerp(state.anchor, weight)
             .sub(rotated.applyQuaternion(flat));
-          solveLeg(frame[s + "hip"], frame[s + "knee"], foot, target);
+          plantLeg(frame, s, foot, target, state);
         }
       }
     });

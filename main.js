@@ -714,6 +714,7 @@ function processFrame(data, display = true) {
     }
     if (solved.travel && !portrait)
       travel.observe(data.image, data.pose, data.aspect, data.mediaTime);
+    else travel.resetContact();
     if ((portrait && solved.portrait) || lab.active) {
       $("portraitSignal").textContent =
         anchor.apply(
@@ -1391,6 +1392,16 @@ async function run() {
     const motion = enabled
       ? travel.offset(mirror, +$("depth").value / 100)
       : { x: 0, z: 0 };
+    motion.contact =
+      mode !== "demo" &&
+      !close &&
+      lastOverlay &&
+      (waiting ||
+        held ||
+        paused ||
+        (take.playing ? lastOverlay.time : now) - lastGood < 500)
+        ? travel.contact(mirror)
+        : null;
     motion.support =
       enabled &&
       lastOverlay &&
@@ -1426,17 +1437,25 @@ async function run() {
     const feedback = $("feedback");
     const notes = {
       Feet: rig.tracking
-        ? settings.plant
-          ? ["Left", "Right"]
-              .map(
-                (name, i) =>
-                  name +
-                  (view.feet.states[i].locked
-                    ? " locked · " + view.feet.states[i].type
-                    : " free"),
-              )
-              .join(" · ")
-          : "Foot lock off"
+        ? (motion.contact &&
+          settings.jump &&
+          motion.contact.phase !== "Grounded"
+            ? motion.contact.phase +
+              " · " +
+              Math.round(motion.contact.height * settings.jump) +
+              " cm · "
+            : "") +
+          (settings.plant
+            ? ["Left", "Right"]
+                .map(
+                  (name, i) =>
+                    name +
+                    (view.feet.states[i].locked
+                      ? " locked · " + view.feet.states[i].type
+                      : " free"),
+                )
+                .join(" · ")
+            : "Foot lock off")
         : "Studies use fixed feet. Try a video or camera to tune foot lock.",
       Face:
         $("character").value !== "soma"

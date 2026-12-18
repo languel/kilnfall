@@ -94,6 +94,9 @@ function build() {
       "</body></body></body></body>"
     );
   };
+  // Separate leg bit (8) permits opposite thigh/shin contacts as well
+  // as contacts with the trunk (1), forearms (2) and upper arms (4).
+  // MuJoCo excludes directly connected parent/child bodies.
   const leg = (s) => {
     const a = sign(s);
     return (
@@ -101,10 +104,10 @@ function build() {
       joint(s + "hip", "-1 0 0", -28, 115, 610, 62, 190) +
       joint(s + "spread", "0 0 " + a, -24, 59, 550, 53, 150) +
       joint(s + "twist", "0 " + a + " 0", -32, 48, 100, 7, 68) +
-      link(a * 0.03 + " -.431 .024", 0.069, 7.6) +
+      link(a * 0.03 + " -.431 .024", 0.069, 7.6, 8, 15) +
       body(s + "knee", a * 0.03 + " -.431 .024") +
       joint(s + "knee", "1 0 0", -11, 124, 390, 26, 160) +
-      link(a * 0.027 + " -.412 -.098", 0.049, 3.5) +
+      link(a * 0.027 + " -.412 -.098", 0.049, 3.5, 8, 15) +
       body(s + "ankle", a * 0.027 + " -.412 -.098") +
       "</body></body></body>"
     );

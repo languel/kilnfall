@@ -49,6 +49,24 @@ const groups = {
   ],
   Feet: [
     [
+      "jump",
+      "Jump height",
+      0,
+      140,
+      100,
+      "%",
+      "Scale lift when the torso and both feet rise together. Zero keeps the lowest foot grounded.",
+    ],
+    [
+      "pushOff",
+      "Early release",
+      0,
+      100,
+      100,
+      "%",
+      "Release a planted foot when the ankle, heel and toes rise together. Lower if noisy landmarks cause sliding.",
+    ],
+    [
       "plant",
       "Foot lock",
       0,

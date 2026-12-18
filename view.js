@@ -313,6 +313,7 @@ export async function stage(host, rig) {
       elapsed,
       motion.support,
       motion.depth,
+      motion.contact,
     );
     bodyShadow.position.x = frame.pelvis.p.x;
     bodyShadow.position.z = frame.pelvis.p.z + 0.049;

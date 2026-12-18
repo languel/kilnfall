@@ -1,3 +1,4 @@
+import { supportTracker } from "./support.js";
 import { clamp } from "./rig.js";
 
 // Weak perspective. Ratios of projected metre lengths to normalized image
@@ -36,12 +37,14 @@ export function measure(image, pose, aspect) {
   return { scale, u };
 }
 export function travelTracker() {
+  const contact = supportTracker();
   let origin,
     current,
     lastTime,
     history = [];
   let ankles = [[], []];
   function reset() {
+    contact.reset();
     current = origin = lastTime = null;
     history = [];
     ankles = [[], []];
@@ -49,7 +52,8 @@ export function travelTracker() {
   reset();
   function observe(image, pose, aspect, time) {
     const m = measure(image, pose, aspect);
-    if (!m) return;
+    if (!m) return contact.reset();
+    contact.observe(image, time, m.scale, pose);
     const dt = clamp(time - lastTime, 1 / 120, 0.15);
     if (!origin) origin = current = m;
     lastTime = time;
@@ -120,6 +124,8 @@ export function travelTracker() {
     reset,
     observe,
     offset,
+    contact: contact.read,
+    resetContact: contact.reset,
     support,
     get calibrated() {
       return !!origin;
