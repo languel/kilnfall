@@ -165,6 +165,19 @@
                 title="Drag to inspect a source frame. Press play to continue."
               />
               <output id="clipPosition" for="clipTime"></output>
+              <select
+                id="clipSpeed"
+                aria-label="Source playback speed"
+                title="Change video speed before tracking. Recording captures the motion at this speed."
+              >
+                <option value="0.25">0.25×</option>
+                <option value="0.5">0.5×</option>
+                <option value="0.75">0.75×</option>
+                <option value="1" selected>1×</option>
+                <option value="1.25">1.25×</option>
+                <option value="1.5">1.5×</option>
+                <option value="2">2×</option>
+              </select>
             </div>
             <div id="take">
               <div class="row">

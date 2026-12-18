@@ -239,7 +239,8 @@ let slow = false,
 function updateTake() {
   const active = take.recording || take.playing;
   $("take").classList.toggle("active", take.recording);
-  $("clipSeek").hidden = active || !ready || mode !== "file" || sample;
+  $("clipSeek").hidden = active || !ready || mode !== "file";
+  $("clipTime").hidden = $("clipPosition").hidden = sample;
   $("input").classList.toggle("film", !!$("film").value);
   $("record").hidden = take.playing;
   $("record").textContent = take.recording ? "Loop take" : "Record motion";
@@ -369,6 +370,9 @@ function displaySourceTime() {
     time.toFixed(1) + " / " + video.duration.toFixed(1) + " s";
 }
 video.addEventListener("timeupdate", displaySourceTime);
+$("clipSpeed").onchange = () => {
+  video.playbackRate = Number($("clipSpeed").value);
+};
 $("clipTime").oninput = () => {
   if (!ready || take.playing || take.recording || mode !== "file") return;
   if (held) hold(false);
@@ -582,6 +586,7 @@ async function source(type, file, film = "", entry = null) {
         return;
       }
       stream = s;
+      video.playbackRate = 1;
       video.srcObject = s;
       s.getVideoTracks()[0].onended = () => {
         if (id === session) issue("Camera disconnected");
@@ -598,6 +603,7 @@ async function source(type, file, film = "", entry = null) {
       }
       url = URL.createObjectURL(file);
       video.src = url;
+      video.playbackRate = Number($("clipSpeed").value);
     }
     await video.play();
     if (id !== session) return;

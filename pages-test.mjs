@@ -31,12 +31,21 @@ try {
   await expect(page.locator("#stance")).toHaveText("Both legs tracked", {
     timeout: 15000,
   });
+  const speed = page.getByLabel("Source playback speed");
+  await speed.selectOption("0.5");
+  await expect(page.locator("#monitor video")).toHaveJSProperty(
+    "playbackRate",
+    0.5,
+  );
   await page.click("#record");
+  await expect(speed).toBeHidden();
   await expect(page.locator("#record")).toHaveText("Loop take");
   await expect(page.locator("#record")).toBeEnabled({ timeout: 15000 });
   await page.click("#record");
   await expect(page.locator("#signal")).toContainText("Loop");
   await page.click("#clearTake");
+  await expect(speed).toHaveValue("0.5");
+  await speed.selectOption("1");
   await expect(page.locator("#signal")).toContainText("Tracking", {
     timeout: 15000,
   });
