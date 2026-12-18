@@ -3,6 +3,7 @@ import { labSession } from "./face-lab.js";
 import { faceContinuity, measureFace } from "./face-solve.js";
 import { calibratedFace } from "./channels.js";
 import { Take, limit, framing } from "./take.js";
+import { idleMotion } from "./idle.js";
 import { response } from "./fusion.js";
 import { travelTracker, trailColors } from "./travel.js";
 import { solveInput, portraitAnchor, reflectPose } from "./input.js";
@@ -154,6 +155,7 @@ let revision = 0,
   startFile = false,
   lastOverlay = null;
 const anchor = portraitAnchor();
+const idle = idleMotion();
 const supportedPortrait = () =>
   mode !== "demo" &&
   (portrait || lab.active) &&
@@ -191,6 +193,7 @@ let confidence = {};
 let waiting = false,
   acceptFace = faceContinuity();
 function resetTravel(preserve = false) {
+  idle.reset(preserve ? pose : rest);
   confidence = {};
   wristHistory.length = 0;
   anchor.reset();
@@ -698,8 +701,7 @@ function processFrame(data, display = true) {
     $("elbows").checked,
   );
   const solved = result?.missing ? null : result;
-  waiting =
-    !solved || (lab.active && $("faceMode").value !== "off" && !data.face);
+  waiting = !solved;
   const wrists = solved?.stats || [];
   lastOverlay = { ...data, wrists, arms: wrists.map((v) => v.estimate) };
   handReadout(result?.states || ["waiting", "waiting"], wrists);
@@ -732,11 +734,12 @@ function processFrame(data, display = true) {
         ) ?? "Following pose";
     }
     tracked = solved.p;
+    idle.observe(tracked, confidence, !!data.face);
     lastGood = data.time;
     $("stance").textContent = solved.label;
   } else {
     $("portraitSignal").textContent = "Holding torso";
-    $("stance").textContent = "Tracking lost · pose held";
+    $("stance").textContent = "Tracking lost · idle";
   }
   $("signal").textContent = take.playing
     ? "Loop · landmarks"
@@ -744,11 +747,17 @@ function processFrame(data, display = true) {
       ? "Frame tracked"
       : !waiting
         ? "Tracking · " +
-          (data.face ? "Face · " : "") +
+          (data.face
+            ? "Face · "
+            : confidence.look > 0.46
+              ? "Head from body · "
+              : "Body · ") +
           Math.round(performance.now() - data.time) +
           " ms"
         : lastGood > 0
-          ? "Pose held · searching"
+          ? data.preview
+            ? "No pose in frame"
+            : "Idle · searching"
           : "Show face or body";
   if (display) drawOverlay(lastOverlay);
 }
@@ -993,7 +1002,10 @@ async function detect(now, preview = false) {
         recoverPose: mode === "file" && (preview || travel.calibrated),
         epoch: frameEpoch,
         faceOnly:
-          lab.active && !!$("film").value && $("faceMode").value !== "off",
+          lab.active &&
+          !!$("film").value &&
+          $("faceMode").value !== "off" &&
+          lastOverlay?.faceSource !== "checking new face",
         handsMode: $("handsMode").value,
         faceMode: $("faceMode").value,
       },
@@ -1045,6 +1057,7 @@ async function run() {
   $("mirror").addEventListener("change", () => {
     tracked = reflectPose(tracked);
     pose = reflectPose(pose);
+    idle.reset(pose);
     confidence = Object.fromEntries(
       Object.entries(reflectPose(confidence)).map(([k, v]) => [k, Math.abs(v)]),
     );
@@ -1315,14 +1328,6 @@ async function run() {
             refresh = true;
           }
         }
-        // Keep processing source frames while the character is frozen. Do
-        // not let a delayed servo, gravity or easing change the displayed pose.
-        if (mode !== "demo" && waiting && !manual) {
-          rig.data.qvel.fill(0);
-          if (!held) t += dt;
-          carry -= dt;
-          continue;
-        }
         if (refresh) {
           for (const key in pose) {
             const r = response(
@@ -1342,7 +1347,7 @@ async function run() {
           manual ||
           (mode === "demo"
             ? (reference?.frame(t) ?? study(preset, t))
-            : tracked);
+            : idle.step(tracked, held ? 0 : dt, supportedPortrait()));
         for (const n in pose) {
           const maxStep =
             (["squat", "turn", "lean", "bend"].includes(n) ? 230 : 620) * dt;
@@ -1403,8 +1408,7 @@ async function run() {
       mode !== "demo" &&
       !close &&
       lastOverlay &&
-      (waiting ||
-        held ||
+      (held ||
         paused ||
         (take.playing ? lastOverlay.time : now) - lastGood < 500)
         ? travel.contact(mirror)
@@ -1429,12 +1433,13 @@ async function run() {
     $("hint").hidden = close || $("focus").value !== "auto";
     motion.depth = +$("depth").value / 100;
     motion.revision = revision;
-    motion.held = held || paused || waiting;
+    motion.held = held || paused;
     motion.trails = !close && mode !== "demo" && $("trails").checked;
     if ($("character").value !== "soma")
       motion.lab = lab.draw(pose, mode === "demo", mirror, now);
+    if (mode !== "demo" && !manual) idle.applyFace(motion.lab);
     showSource();
-    view.draw(pose, paused || waiting ? 0 : elapsed, motion);
+    view.draw(pose, paused ? 0 : elapsed, motion);
     const readout = travel.calibrated
       ? "X " + motion.x.toFixed(2) + " · Z " + motion.z.toFixed(2) + " m"
       : "Finding origin…";

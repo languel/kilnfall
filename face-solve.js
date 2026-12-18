@@ -263,7 +263,7 @@ export function faceFilter() {
     const { face, time, measurement } = data;
     if (!face && previous) {
       candidate = null;
-      // Keep a complete tracking loss frozen. If the shoulders are still
+      // Retain measured curves for the separate idle blend. If shoulders are
       // in view, release a stale blink when the face drops out.
       if (
         time - lastFace > 180 &&

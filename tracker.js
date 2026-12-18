@@ -390,7 +390,7 @@ self.onmessage = async ({ data }) => {
         if (model) await model.setOptions({ runningMode: "VIDEO" });
     }
 
-    const r = data.faceOnly
+    let r = data.faceOnly
       ? { landmarks: [], worldLandmarks: [] }
       : bodyPose(data);
     let face = null;
@@ -441,6 +441,7 @@ self.onmessage = async ({ data }) => {
         console.warn("Face unavailable", err);
       }
     }
+    if (data.faceOnly && !face) r = bodyPose(data);
     const gnmStatus =
       face && data.faceMode === "gnm" ? await gnmLandmarks(img, face) : null;
     const source = data.faceOnly ? "off" : handMode(data.handsMode, pose, img);

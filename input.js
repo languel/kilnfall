@@ -206,6 +206,16 @@ export function solveInput(
     p.look = bodyLook + (p.look - bodyLook) * quality;
     p.nod = bodyNod + (p.nod - bodyNod) * quality;
   }
+  if (!face && ok(0, 7, 8)) {
+    // Roll from projected ears is more stable than depth for a small face.
+    const dx = (image[7].x - image[8].x) * data.aspect;
+    const dy = image[7].y - image[8].y;
+    if (Math.abs(dx) * data.height > 12) {
+      const roll = ((mirror ? 1 : -1) * Math.atan(dy / dx)) / rad;
+      p.tilt = Math.max(-24, Math.min(24, roll - p.lean));
+      confidence.tilt = confidence.look;
+    }
+  }
   for (const [i, status] of stats.entries()) {
     if (status.chin)
       guideChin(p, (i === 0) !== mirror ? "L" : "R", status.contactWeight);
@@ -291,7 +301,11 @@ export function portraitAnchor() {
           }
         }
         const lean = mode === "fixed" ? 0 : progress * (mirror ? 1 : -1);
-        if (data.face || (previousFace && now - lastFace < 150)) {
+        if (
+          data.face ||
+          (previousFace && now - lastFace < 150) ||
+          solved.confidence?.look > 0.46
+        ) {
           p.look = Math.max(-60, Math.min(60, p.look + p.turn + p.pelvisYaw));
           p.nod = Math.max(-28, Math.min(36, p.nod + p.bend));
           p.tilt = Math.max(-27, Math.min(27, p.tilt + p.lean - lean));
