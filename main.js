@@ -1,4 +1,3 @@
-import { nearTips } from "./hand-pair.js";
 import { handStudies } from "./asl.js";
 import { base, loadCatalog, videoPicker } from "./library.js";
 import { labSession } from "./face-lab.js";
@@ -157,7 +156,7 @@ let revision = 0,
   startFile = false,
   lastOverlay = null;
 const anchor = portraitAnchor();
-let fitHands;
+let handContact;
 const idle = idleMotion();
 const supportedPortrait = () =>
   mode !== "demo" &&
@@ -199,6 +198,7 @@ function resetTravel(preserve = false) {
   idle.reset(preserve ? pose : rest);
   confidence = {};
   wristHistory.length = 0;
+  handContact?.reset();
   anchor.reset();
   travel.reset();
   revision++;
@@ -742,7 +742,7 @@ function processFrame(data, display = true) {
           $("portraitMode").value,
         ) ?? "Following pose";
     }
-    fitHands(solved.p, settings, nearTips(solved, data.aspect, data.height));
+    handContact.track(solved, settings, data);
     tracked = solved.p;
     idle.observe(tracked, confidence, !!data.face, data);
     lastGood = data.time;
@@ -1026,6 +1026,7 @@ async function detect(now, preview = false) {
   }
 }
 $("mirror").onchange = () => {
+  handContact?.reset();
   revision++;
   $("monitor").classList.toggle("flip", $("mirror").checked);
   if (lastOverlay) drawOverlay(lastOverlay);
@@ -1046,7 +1047,7 @@ window.addEventListener("pagehide", stop);
 async function run() {
   const rig = puppet(await load({ locateFile: () => wasm }));
   const view = await stage($("canvas"), rig);
-  fitHands = view.fitHands;
+  handContact = view.handContact;
   previewFrame = () => {
     pose = { ...tracked };
     rig.reset(pose, settings);

@@ -537,7 +537,7 @@ export async function stage(host, rig) {
     });
   }
   return {
-    fitHands: pairSolver(bind).fit,
+    handContact: pairSolver(bind),
     home,
     draw,
     overlay,

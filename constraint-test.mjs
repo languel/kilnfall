@@ -392,4 +392,39 @@ import { nearTips, pairSolver } from "./hand-pair.js";
   const distant = { ...rest };
   solver.fit(distant, settings, pair);
   assert.deepEqual(distant, rest);
+
+  sample.matched[0].points[4].x = 0.505;
+  sample.matched[0].points[8].x = 0.5;
+  pose.Lfinger1Trust = 1;
+  assert.deepEqual(nearTips(sample, 1, 1080).digits, [1, 0]);
+  assert.deepEqual(nearTips(sample, 1, 1080, [0, 0]).digits, [0, 0]);
+  sample.matched[0].points[8].x = 0.3;
+  const track = (time, extras = {}) => {
+    const p = { ...pose };
+    solver.track({ ...sample, p }, settings, {
+      time,
+      height: 1080,
+      aspect: 1,
+      ...extras,
+    });
+    return p;
+  };
+  const first = track(0);
+  assert.ok(gap(first) > gap(pose) * 0.75);
+  assert.ok(gap(track(33, { handTime: 0 })) > gap(pose) * 0.75);
+  for (let t = 66; t < 330; t += 33) track(t);
+  const steady = track(330);
+  assert.ok(gap(steady) < 0.02);
+  sample.states[0] = "held";
+  assert.deepEqual(track(363), steady);
+  for (let t = 396; t <= 858; t += 33) track(t);
+  assert.ok(Math.abs(gap(track(891)) - gap(pose)) < 0.001);
+  sample.states[0] = "21 points";
+  solver.reset();
+  assert.ok(gap(track(0, { finalPreview: true })) < 0.02);
+  sample.states[0] = "held";
+  assert.deepEqual(track(500), pose);
+  console.log(
+    "Contact preference, acquisition, dropout, release and seek passed",
+  );
 }

@@ -9,7 +9,7 @@ const turn = (axis, degrees) => new Q().setFromAxisAngle(axis, degrees * rad);
 const tips = [4, 8, 12, 16, 20];
 
 // Use a palm-relative distance. Never pair held hands or extrapolated tips.
-export function nearTips(solved, aspect, height) {
+export function nearTips(solved, aspect, height, previous) {
   const hands = solved.matched;
   if (
     !hands?.[0] ||
@@ -45,11 +45,14 @@ export function nearTips(solved, aspect, height) {
         continue;
       const distance =
         (Math.hypot((a.x - b.x) * aspect, a.y - b.y) * height) / size;
-      if (distance < best) {
-        best = distance;
+      // Prefer the existing contact until another pair is clearly closer.
+      const same = previous?.[0] === i / 4 - 1 && previous[1] === j / 4 - 1;
+      const score = distance - (same ? 0.14 : 0);
+      if (distance < 0.68 && score < best) {
+        best = score;
         pair = {
           digits: [i / 4 - 1, j / 4 - 1],
-          weight: clamp((0.62 - distance) / 0.33, 0, 1),
+          weight: clamp(((same ? 0.68 : 0.62) - distance) / 0.33, 0, 1),
         };
       }
     }
@@ -171,5 +174,61 @@ export function pairSolver(bind) {
         start[key] += weight * (result[key] - start[key]);
       }
   }
-  return { fit, endpoint };
+  // Filter only the extra arm rotation due to contact. The observed
+  // pose, finger articulation and final capsule clearance stay independent.
+  const keys = sides.flatMap((s) =>
+    ["lift", "roll", "sweep", "curl"].map((j) => s + j),
+  );
+  const correction = new Float64Array(keys.length);
+  let digits, lastTime, lastSeen, sample, confirmed;
+  function reset() {
+    digits = lastTime = lastSeen = sample = undefined;
+    confirmed = false;
+    correction.fill(0);
+  }
+  function track(solved, c, data) {
+    const { time, aspect, height, handTime = time } = data;
+    if (!c.pairing || !c.gesture || !solved.matched) {
+      reset();
+      return;
+    }
+    if (time < lastTime || time - lastTime > 250) reset();
+    const dt = clamp(time - (lastTime ?? time - 33), 0, 80);
+    lastTime = time;
+    if (time - lastSeen > 150) {
+      digits = undefined;
+      confirmed = false;
+    }
+    const pair = nearTips(solved, aspect, height, digits);
+    const raw = solved.p;
+    const target = { ...raw };
+    if (pair) {
+      const same = digits?.every((k, j) => pair.digits[j] === k);
+      if (!same) confirmed = false;
+      else if (handTime !== sample) confirmed = true;
+      digits = pair.digits;
+      lastSeen = time;
+      sample = handTime;
+      // A paused seek represents a settled pose, even on the first
+      // frame of a touch. Live acquisition needs independent evidence.
+      if (data.finalPreview) confirmed = true;
+      if (!confirmed) pair.weight *= 0.18;
+      fit(target, c, pair);
+    }
+    const snap = data.finalPreview;
+    // Bridge a momentary loss of contact evidence before easing out.
+    const elapsed =
+      !pair && confirmed ? clamp(time - lastSeen - 50, 0, dt) : dt;
+    const alpha = 1 - Math.exp(-elapsed / (pair ? 45 : 65));
+    const limit = dt * 0.068;
+    for (const [i, key] of keys.entries()) {
+      const wanted = target[key] - raw[key];
+      const step = (wanted - correction[i]) * alpha;
+      correction[i] = snap
+        ? wanted
+        : correction[i] + clamp(step, -limit, limit);
+      raw[key] += correction[i];
+    }
+  }
+  return { fit, endpoint, track, reset };
 }

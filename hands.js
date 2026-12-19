@@ -65,6 +65,42 @@ const handKeys = [
   "acrossz",
   "confidence",
 ];
+// When adjacent pads are together, small errors in palm orientation can
+// fan out the distal joints. Use observed spacing relative to palm width
+// to bring the fingers toward a gently converging pose before clearance.
+export function gatherDigits(angles, image, strength) {
+  const width = image[5].distanceTo(image[17]);
+  if (width < 0.015) return;
+  for (let k = 1; k <= 4; k++) {
+    const a = angles[k];
+    if (!a || a.Trust < 0.9) continue;
+    const tip = 4 * k + 4;
+    const near = (j) => {
+      if (j < 1 || j > 4 || !angles[j] || angles[j].Trust < 0.9) return 0;
+      const other = 4 * j + 4;
+      const gap =
+        (image[tip].distanceTo(image[other]) +
+          image[tip - 1].distanceTo(image[other - 1])) /
+        (2 * width);
+      return ratio((0.43 - gap) / 0.14);
+    };
+    const together =
+      Math.max(near(k - 1), near(k + 1)) *
+      strength *
+      ratio((100 - a.Middle / rad) / 22);
+    const gathered = [0, -2, 0, 1, 5][k] * rad;
+    a.Spread += (gathered - a.Spread) * together;
+    // A tucked group needs more flexion at the palm. Preserve hook
+    // shapes (straight base), and never force a lone finger to curl.
+    const tuck =
+      together *
+      ratio((a.Base / rad - 32) / 26) *
+      ratio((a.Middle / rad - 25) / 22);
+    a.Base += Math.max(0, [0, 62, 73, 80, 82][k] * rad - a.Base) * tuck;
+    a.Middle += Math.max(0, 76 * rad - a.Middle) * tuck;
+  }
+}
+
 export function handTargets(
   p,
   w,
@@ -93,16 +129,17 @@ export function handTargets(
       // metric hand regressor sometimes straightens. Its z uses image width.
       if (hand.points.every((v) => Number.isFinite(v.z)) && hand.size > 22) {
         const image = hand.points.map((v) => new V(v.x, -v.y / aspect, -v.z));
+        const strength = ratio((hand.size - 22) / 38) * hand.quality;
         const observed = measureDigits(image, i ? -1 : 1, hand.points);
         for (const [k, a] of angles.entries()) {
           const b = observed[k];
           if (!a || !b || b.Trust < 0.9) continue;
-          const strength = ratio((hand.size - 22) / 38) * hand.quality;
           for (const key of ["Middle", "Tip", "Base", "Spread"]) {
             const weight = key === "Base" || key === "Spread" ? 0.36 : 0.76;
             a[key] += (b[key] - a[key]) * weight * strength;
           }
         }
+        gatherDigits(angles, image, strength);
       }
       const usable = angles.filter((a) => a && a.Trust >= 0.55).length;
       if (usable >= 2) {

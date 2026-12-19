@@ -118,3 +118,24 @@ folded.size = 80;
 const corrected = solveInput({ hands: [folded], aspect: 1 }, false, rest).p;
 assert.ok(corrected.Lfinger1Middle > 1);
 near(corrected.Lfinger2Middle, 0);
+
+import { gatherDigits } from "./hands.js";
+{
+  const image = open.map((v) => v.clone());
+  const angles = Array.from({ length: 5 }, () => ({
+    Trust: 1,
+    Base: 1.1,
+    Middle: 0.85,
+    Spread: -0.22,
+  }));
+  angles[2].Base = 0;
+  image[7].x = image[8].x = 0.1;
+  const isolated = { ...angles[1] };
+  gatherDigits(angles, image, 1);
+  assert.deepEqual(angles[1], isolated);
+  assert.equal(angles[2].Base, 0);
+  for (const k of [3, 4]) {
+    assert.ok(angles[k].Base > 1.3 && angles[k].Middle > 1.2);
+    assert.ok(Math.abs(angles[k].Spread) < 0.1);
+  }
+}
