@@ -238,3 +238,27 @@ console.log(
 console.log(
   "Three full revolutions with independent torso twist and mirroring passed",
 );
+
+// A 2:1 image with a subject right of center. Mirroring reverses the
+// horizontal offset and keeps world scale and vertical alignment intact.
+{
+  const { fitReference } = await import("./reference.js");
+  const { Vector3 } = await import("three");
+  const points = [], image = [];
+  for (const [i, j, x, y] of [
+    [11, 12, 0.2, 1.5],
+    [12, 40, -0.2, 1.5],
+    [23, 67, 0.1, 1],
+    [24, 72, -0.1, 1],
+  ]) {
+    image[i] = { x: 0.75 + x / 4, y: 1 - y / 2, visibility: 1 };
+    points[j] = new Vector3(x, y, 0);
+  }
+  for (const mirror of [false, true]) {
+    const fit = fitReference({ image }, points, [], 2, mirror, false);
+    assert.ok(Math.abs(fit.height - 2) < 1e-6);
+    assert.ok(fit.center.distanceTo(new Vector3(mirror ? 1 : -1, 1, 0)) < 1e-6);
+  }
+  image[11].visibility = 0;
+  assert.equal(fitReference({ image }, points, [], 2, false, false), null);
+}

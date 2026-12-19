@@ -80,6 +80,14 @@ try {
     1080,
     { timeout: 15000 },
   );
+  await page.selectOption("#referenceLayer", "over");
+  await page.fill("#referenceOpacity", "65");
+  await expect(page.locator("#referenceValue")).toHaveText("65%");
+  await page.check("#referenceLock");
+  await page.selectOption("#referenceLayer", "under");
+  await expect(page.locator("#referenceLock")).toBeChecked();
+  await page.selectOption("#referenceLayer", "off");
+  await expect(page.locator("#referenceOptions")).toBeHidden();
   await page.click("#motionTools > summary");
   await page.click("#present");
   await expect(page.locator("#panel")).toBeHidden();

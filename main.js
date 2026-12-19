@@ -347,6 +347,7 @@ function updateTake() {
   $("scrub").hidden = !take.playing;
   lab.refresh();
   $("monitor").classList.toggle("replay", take.playing);
+  $("referenceTools").hidden = mode === "demo" || (take.playing && mode === "camera");
   $("handsMode").disabled = $("faceMode").disabled = active;
   updateTime();
 }
@@ -359,17 +360,13 @@ reviewVideo.playsInline = true;
 const sourceView = $("sourceView");
 let drawnTime = -1,
   drawnImage;
-function showSource() {
+function showSource(usePlane) {
   const active =
     lab.comparing && $("compare").value === "source" && mode !== "demo";
   sourceView.hidden = !active;
-  if (!active) return;
+  if (!active && !(usePlane && take.playing)) return;
   const replay = take.playing && mode === "file";
   const image = replay ? reviewVideo : take.playing ? canvas : video;
-  const label = take.playing && !replay ? "Landmarks" : "Source";
-  const badge = $("paneLeft").querySelector("span");
-  if (badge.textContent !== label) badge.textContent = label;
-  sourceView.classList.toggle("flip", $("mirror").checked);
   let seekTo = null;
   if (replay && url) {
     if (reviewVideo.src !== url) reviewVideo.src = url;
@@ -381,6 +378,14 @@ function showSource() {
     )
       seekTo = target;
   }
+  if (!active) {
+    if (seekTo !== null) reviewVideo.currentTime = seekTo;
+    return;
+  }
+  const label = take.playing && !replay ? "Landmarks" : "Source";
+  const badge = $("paneLeft").querySelector("span");
+  if (badge.textContent !== label) badge.textContent = label;
+  sourceView.classList.toggle("flip", $("mirror").checked);
   const at = image === canvas ? lastOverlay?.time : image.currentTime;
   if (image === drawnImage && drawnTime === at) {
     if (seekTo !== null) reviewVideo.currentTime = seekTo;
@@ -632,6 +637,8 @@ async function source(type, file, film = "", entry = null) {
 
   stop();
   mode = type;
+  $("referenceTools").hidden = type === "demo";
+  $("referenceLock").checked = false;
   const compare = $("compare");
   compare.querySelector('[value="source"]').disabled = type === "demo";
   if (type === "demo" && compare.value === "source") compare.value = "single";
@@ -1276,6 +1283,18 @@ async function run() {
     syncTools();
   };
   $("home").onclick = () => view.home();
+  const layer = $("referenceLayer");
+  let previousLayer = layer.value;
+  layer.onchange = () => {
+    $("referenceOptions").hidden = layer.value === "off";
+    if (layer.value === "off") $("referenceLock").checked = false;
+    else if (previousLayer === "off") view.align("z");
+    previousLayer = layer.value;
+  };
+  $("referenceOpacity").oninput = (event) => {
+    $("referenceValue").value = event.target.value + "%";
+    event.target.style.setProperty("--at", event.target.value + "%");
+  };
   $("cameraMotion").onchange = () => view.cameraMotion($("cameraMotion").value);
   $("front").onclick = () => view.align("z");
   $("side").onclick = () => view.align("x");
@@ -1570,7 +1589,22 @@ async function run() {
     if ($("character").value !== "soma" || lab.inspect)
       motion.lab = lab.draw(pose, mode === "demo", mirror, now);
     if (mode !== "demo" && !manual) idle.applyFace(motion.lab);
-    showSource();
+    const cameraReplay = take.playing && mode === "camera";
+    const usePlane = mode !== "demo" && layer.value !== "off" && !cameraReplay;
+    showSource(usePlane);
+    const image = take.playing ? reviewVideo : video;
+    if (usePlane && image.videoWidth) {
+      motion.reference = {
+        video: image,
+        session,
+        mirror,
+        data: lastOverlay,
+        crop: sample ? crop() : [0, 0, image.videoWidth, image.videoHeight],
+        layer: layer.value,
+        opacity: +$("referenceOpacity").value / 100,
+        lock: $("referenceLock").checked,
+      };
+    }
     view.draw(pose, paused ? 0 : elapsed, motion);
     const readout = travel.calibrated
       ? "X " + motion.x.toFixed(2) + " · Z " + motion.z.toFixed(2) + " m"

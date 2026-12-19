@@ -39,6 +39,12 @@ The studio opens in **Full body** with **Stage → Camera motion → Free**. Cho
 
 Camera motion leaves recorded poses untouched.
 
+### Reference plane
+
+With a video or live camera, choose **Stage → Reference plane → Overlay** or **Underlay**. Enabling it aligns the camera to **Z** (front). Use orthographic projection for a direct comparison. Adjust opacity from 0–100%. The plane shares stage zoom and pan, respects Mirror input and stays in the front plane if you orbit.
+
+The fit uses visible body landmarks or the outer eye corners in Face view. It preserves the source aspect ratio, so differences in proportions and pose remain visible. Pause on a clear frame and check **Lock alignment** to keep the same scale and position as you scrub. Unlock for automatic fitting. File takes use the original clip. Camera takes store landmarks only.
+
 ## First session
 
 1. Try **Reach**, **Guard**, **Squat** and **Rest**. Drag near either wrist for a temporary frontal arm override. Release to follow the source again. Drag empty space to orbit, right-drag to pan and scroll to zoom. Under **Stage**, switch between **Orthographic** and **Perspective**, align the camera with **Front** or **Side**, toggle the floor grid or skeleton, or reset the view. **Full body** is the default. For a moving close-up, choose **Face** and **Steady**.

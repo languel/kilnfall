@@ -1,3 +1,4 @@
+import { referencePlane } from "./reference.js";
 import { shoulderShapes, shoulderDrive } from "./shoulder-shapes.js";
 import { cameraFraming } from "./camera-framing.js";
 import { pairSolver } from "./hand-pair.js";
@@ -15,6 +16,7 @@ const V = T.Vector3,
 const down = new V(0, -1, 0);
 export async function stage(host, rig) {
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+  const reference = referencePlane(renderer);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   host.append(renderer.domElement);
   const scene = new T.Scene(),
@@ -539,17 +541,18 @@ export async function stage(host, rig) {
     }
     orbit.update();
     const active = camera();
+    reference.update(motion.reference, points, bones[6], elapsed, focus === "face");
     if (
       (!iris?.scene.visible && !portraitOn) ||
       !lab ||
       (portraitOn && !split)
     ) {
-      renderer.render(scene, active);
+      reference.render(scene, active, motion.reference?.layer);
       return;
     }
     if (!split) {
       iris.applyFace(lab.solved, settings, lab.coupling);
-      renderer.render(scene, active);
+      reference.render(scene, active, motion.reference?.layer);
       return;
     }
     const paneCamera = perspective ? perspectivePane : orthoPane;
@@ -580,7 +583,8 @@ export async function stage(host, rig) {
         width = right ? w - half : half;
       renderer.setViewport(x, 0, width, h);
       renderer.setScissor(x, 0, width, h);
-      renderer.render(scene, paneCamera);
+      if (right) reference.render(scene, paneCamera, motion.reference?.layer);
+      else renderer.render(scene, paneCamera);
     }
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, w, h);

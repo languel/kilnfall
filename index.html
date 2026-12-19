@@ -119,6 +119,23 @@
               <i data-lucide="scan"></i>
             </button>
           </div>
+          <div id="referenceTools" hidden>
+            <label class="labSelect" title="Align the source in front view. Overlay draws above the puppet and underlay draws behind it.">
+              Reference plane
+              <select id="referenceLayer">
+                <option value="off">Off</option>
+                <option value="under">Underlay</option>
+                <option value="over">Overlay</option>
+              </select>
+            </label>
+            <div id="referenceOptions" hidden>
+              <label for="referenceOpacity">Opacity <output id="referenceValue">45%</output></label>
+              <input type="range" id="referenceOpacity" style="--at: 45%" min="0" max="100" value="45" />
+              <label title="Keep the current size and position while the source plays or you scrub. Unlock to follow the performer.">
+                Lock alignment <input type="checkbox" id="referenceLock" />
+              </label>
+            </div>
+          </div>
           <div id="panes" hidden>
             <div id="paneLeft"><i>A</i><span>Human · Direct</span></div>
             <div id="paneRight"><i>B</i><span>Human · Solved</span></div>
