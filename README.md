@@ -1,6 +1,6 @@
 # Kilnfall Puppet Studio
 
-[Launch Puppet Studio](https://languel.github.io/kilnfall/) · [Open Face view](https://languel.github.io/kilnfall/?character=portrait&focus=face) · [CI and deployments](https://github.com/languel/kilnfall/actions)
+[Launch Puppet Studio](https://languel.github.io/kilnfall/) · [Open Face view](https://languel.github.io/kilnfall/?character=portrait&focus=face) · [Developer handoff](HANDOFF.md) · [CI and deployments](https://github.com/languel/kilnfall/actions)
 
 Drive SOMA, SOMA Human or Iris with a webcam, local video or scripted studies. Use a current browser with WebGL 2. Start with **Track sample footage**, then try **Camera** and allow video access.
 
@@ -61,7 +61,7 @@ Choose a **Médiathèque** clip in Face view to run the same tracker on [Demenÿ
 
 ## Iris and expression tracking
 
-Choose **Iris** from the character menu under **Stage**. It loads a textured, clothed MakeHuman avatar on demand (8.7 MiB) and reuses the SOMA motion controller. Different limb lengths can shift its hand and foot contacts. Try **Study → Preview expressions**, or select **Face** in the view menu with Camera or Video. Choose **Auto view** to return to body framing.
+Choose **Iris** from the character menu under **Stage**. It loads a textured, clothed MakeHuman avatar on demand (8.7 MiB) and reuses the SOMA motion controller. Different limb lengths can shift its hand and foot contacts. Try **Study → Preview expressions**, or select **Face** in the view menu with Camera or Video. Choose **Full body** to return to a wide shot.
 
 Iris maps all 51 non-neutral MediaPipe expression channels across skin, eyeballs, brows, lashes, teeth and tongue. **Controller → Face** has separate controls for eyes and brows, gaze, and mouth and cheeks. The overall expression gain is under Motion. Look at the lens, relax your face and click **Set neutral face** to subtract a resting bias from incoming scores. The reference resets on a source change. Gaze is an estimate. This is a lightweight blendshape rig with no MetaHuman runtime or dependencies.
 
@@ -94,7 +94,7 @@ With the dev server running, use `TEST_VIDEO=/path/to/face.mp4 CSV_FILE=/tmp/Kil
 
 ## Calls and cropped cameras
 
-With **Auto view** selected, Camera and Video switch to a portrait view when the hips stay outside the frame or lose confidence. In portrait view the camera stays centered on the neck base. Head rotation is shared across the cervical joints. Visible joints keep moving. If the wrist disappears, the solver holds the last reliable hand shape and elbow bend. When the whole arm disappears it retains the last arm target. A sustained full-body view restores travel. Restart to set a new center.
+With **Auto view** selected, Camera and Video switch to a portrait view when the hips stay outside the frame or lose confidence. With Steady selected, the camera leaves room for small movements and follows the head or upper torso when it approaches the edge of the shot. Head rotation is shared across the cervical joints. Visible joints keep moving. If the wrist disappears, the solver holds the last reliable hand shape and elbow bend. When the whole arm disappears it retains the last arm target. A sustained full-body view restores travel. Restart to set a new center.
 
 **Portrait anchor** starts in **Outline** mode. It searches for paired contrast edges below the jaw, marked in gold in the source preview. The percentage reports how consistently the detected edges agree on a center. A dead zone rejects small shifts. Sustained movement can lean the torso by up to seven degrees. If both edges are hard to see, the torso holds its last position. A patterned background, collar, occlusion or camera pan can fool this estimate. **Fixed torso** suppresses torso motion entirely. **Follow** restores the original eye-following camera and pose-based lean. In Puppet studio, full-body tracking resumes when the hips return.
 
@@ -145,7 +145,9 @@ Hover over a label or focus it with Tab for a short explanation. **Hold pose** f
 
 ## Verification
 
-With the local server running, `node wardrobe-check.mjs` captures the face, hairline, nape and both cuffs of each preset. Run `node portrait-check.mjs` captures expression studies and character comparisons. Run `CHECK_STILL=1 node anchor-check.mjs` to measure rendered neck jitter during speech. Run `node cut-check.mjs` to compare rendered pixels over the Metropolis cut. Run `node film-check.mjs` to check detection and curve ranges on the four remote clips.
+Run `npm test`, then `npm run build` and `node pages-test.mjs` with Chrome installed to reproduce the main CI checks. The browser test starts a preview under `/kilnfall/`. It exercises presentation, themes, camera modes, clip playback, tracking, character colors and face comparison. See the [handoff](HANDOFF.md#regression-checks) for visual checks.
+
+With the local server running, `node wardrobe-check.mjs` captures the face, hairline, nape and both cuffs of each preset. Run `node portrait-check.mjs` to capture expression studies and character comparisons. Run `CHECK_STILL=1 node anchor-check.mjs` to measure rendered neck jitter during speech. Run `node cut-check.mjs` to compare rendered pixels over the Metropolis cut. Run `node film-check.mjs` to check detection and curve ranges on the four remote clips.
 
 Run `npm test` for 20 seconds of scripted movement, torque checks, study anchor drift, soft limit overshoot, contact detection, independent leg lifts, mirrored retargeting, mode switching gain stress tests, foot locks and release, finger curl and shoulder constraints. Run `node tuning-check.mjs` with the server and sample available for a controller and tooltip check. With the dev server running and Chrome installed, `node browser.mjs` exercises the controls, video, tracking and a synthetic camera in headless Chrome. It writes local screenshots. `npm run build` creates a local production build for serving at the root of a loopback HTTP server.
 
@@ -165,7 +167,7 @@ uv pip install --python ../GNM/.venv/bin/python -e '../GNM[predict]'
 ../GNM/.venv/bin/python gnm_local.py
 ```
 
-Run `npm run dev` in another terminal after the usual studio setup. Open [speech](http://127.0.0.1:5193/?character=portrait&focus=face&gnm=1&clip=speech) or [wink](http://127.0.0.1:5193/?character=portrait&focus=face&gnm=1&clip=wink). Switch **Face → Auto** for the baseline. For a clean comparison, clear any neutral calibration before switching. Choose **Face → GNM Edge** in either workspace on the local studio. MediaPipe Auto is the default. On GitHub Pages, choose **GNM Edge · local** and follow **Open locally** to carry the library clip, paused time, character and framing to the local studio. Local files and camera streams stay in their original tab. While selected, it sends 448 × 448 face crops to the local Python process on port 5195. The service keeps no recordings. Small crops, timeouts and service failures fall back to MediaPipe. Stop the service with Ctrl+C.
+Run `npm run dev` in another terminal after the usual studio setup. Open [speech](http://127.0.0.1:5193/?character=portrait&focus=face&gnm=1&clip=speech) or [wink](http://127.0.0.1:5193/?character=portrait&focus=face&gnm=1&clip=wink). Switch **Face → Auto** for the baseline. For a clean comparison, clear any neutral calibration before switching. Choose **Face → GNM Edge** under **Motion source** in the local studio. MediaPipe Auto is the default. On GitHub Pages, choose **GNM Edge · local** and follow **Open locally** to carry the library clip, paused time, character and framing to the local studio. Local files and camera streams stay in their original tab. While selected, it sends 448 × 448 face crops to the local Python process on port 5195. The service keeps no recordings. Small crops, timeouts and service failures fall back to MediaPipe. Stop the service with Ctrl+C.
 
 With GNM Edge selected, **GNM influence** sets the maximum contribution of reliable GNM eye and lip measurements. At zero, the solver uses MediaPipe geometry. GNM still runs so you can compare the same captured frame. Choose Auto to stop GNM processing.
 
