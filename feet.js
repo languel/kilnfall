@@ -86,6 +86,36 @@ function plantLeg(frame, s, foot, target, state) {
     state.still = state.mix = 0;
   }
 }
+// Tilt moves the hip sockets even after the leg rotations have been
+// compensated. Restore the inferred ankle targets before testing contact.
+// If the high leg cannot extend that far, bend the other knee instead.
+function shareTilt(frame, states) {
+  const { p, q, heading } = frame.pelvis;
+  if (!heading || Math.abs(heading.dot(q)) > 1 - 1e-8) return;
+  const level = heading.clone().multiply(q.clone().invert());
+  let lower = 0;
+  const targets = sides.map((s) => {
+    const hip = frame[s + "hip"].p,
+      knee = frame[s + "knee"].p,
+      ankle = frame[s + "ankle"].p;
+    const offset = hip.clone().sub(p);
+    const target = ankle.clone().sub(offset).add(offset.applyQuaternion(level));
+    const reach = hip.distanceTo(knee) + knee.distanceTo(ankle) - 0.001;
+    const dy = Math.sqrt(
+      Math.max(
+        0,
+        reach * reach - (target.x - hip.x) ** 2 - (target.z - hip.z) ** 2,
+      ),
+    );
+    lower = Math.max(lower, hip.y - target.y - dy);
+    return target;
+  });
+  // The floor pass below removes the common vertical offset.
+  sides.forEach((s, i) => {
+    targets[i].y += Math.min(lower, 0.06);
+    plantLeg(frame, s, frame[s + "ankle"], targets[i], states[i]);
+  });
+}
 export function footSolver() {
   const states = sides.map(() => ({}));
   const correction = new V();
@@ -105,6 +135,7 @@ export function footSolver() {
     depth = 1,
     contact = null,
   ) {
+    if (tracking) shareTilt(frame, states);
     // The heel and foot-index landmarks sit at different heights even
     // during quiet standing. Keep a dead zone before declaring a toe rise.
     // SOMA's ball joint is 13 cm forward and 5 cm below the ankle.
@@ -117,7 +148,7 @@ export function footSolver() {
           rad *
           (c.heelLift ?? 100)) /
         100;
-      const flat = frame.pelvis.q
+      const flat = (frame.pelvis.heading ?? frame.pelvis.q)
         .clone()
         .multiply(new Q().setFromAxisAngle(up, yaw));
       foot.q.copy(flat).multiply(new Q().setFromAxisAngle(pitch, roll));

@@ -353,6 +353,7 @@ export function reliability(w, face, mirror, found) {
     bend: score(11, 12, 23, 24),
     turn: body,
     pelvisYaw: score(23, 24),
+    pelvisRoll: score(23, 24),
   });
   for (const key of [
     ...faceKeys,

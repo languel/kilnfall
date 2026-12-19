@@ -1,3 +1,4 @@
+import { Euler, Quaternion, Vector3 } from "three";
 import { faceKeys } from "./channels.js";
 import { fingerKeys } from "./digits.js";
 // Metres, radians, Y up. All hinge angles are relative to the standing pose.
@@ -26,6 +27,7 @@ export const rest = {
   look: 0,
   squat: 0,
   pelvisYaw: 0,
+  pelvisRoll: 0,
 };
 for (const s of sides)
   Object.assign(rest, {
@@ -116,6 +118,7 @@ function build() {
  <default><joint armature=".038" damping=".65" solreflimit=".009 1"/></default><worldbody>
  ${body("pelvis", "0 .998 -.049")}${joint("drop", "0 -1 0", -0.014, 0.38, 0, 4, 0, "slide")}${joint("back", "0 0 -1", -0.1, 0.26, 0, 4, 0, "slide")}
  ${joint("pelvisYaw", "0 1 0", -Infinity, Infinity, 740, 56, 185)}
+ ${joint("pelvisRoll", "0 0 1", -20, 20, 1100, 96, 210)}
  ${link("0 .05 0", 0.117, 11)}
  ${body("torso", "0 .051 -.001")}${joint("turn", "0 1 0", -52, 52, 430, 35, 125)}${joint("lean", "0 0 1", -29, 29, 530, 42, 145)}${joint("bend", "1 0 0", -19, 48, 580, 48, 165)}
  <geom type="capsule" fromto="0 .06 0 0 .275 0" size=".122" mass="22" contype="1" conaffinity="6"/>
@@ -158,8 +161,42 @@ export function puppet(mj) {
     tracking = active;
     reset();
   }
+  // Inputs describe the torso and thighs relative to heading only. Remove
+  // the new parent rotation in each joint's actual MuJoCo axis order.
+  const zAxis = new Vector3(0, 0, 1),
+    undo = new Quaternion(),
+    rotation = new Quaternion(),
+    angles = new Euler();
+  function localAngles(x, y, z, order) {
+    rotation
+      .setFromEuler(angles.set(x * rad, y * rad, z * rad, order))
+      .premultiply(undo);
+    return angles.setFromQuaternion(rotation, order);
+  }
   function target(p, settings) {
     const cmd = { ...p };
+    cmd.pelvisRoll = tracking
+      ? ((p.pelvisRoll || 0) * (settings?.hipTilt ?? 100)) / 100
+      : 0;
+    if (cmd.pelvisRoll) {
+      undo.setFromAxisAngle(zAxis, -cmd.pelvisRoll * rad);
+      const trunk = localAngles(p.bend, p.turn, p.lean, "YZX");
+      cmd.turn = trunk.y / rad;
+      cmd.lean = trunk.z / rad;
+      cmd.bend = trunk.x / rad;
+      for (const s of sides) {
+        const a = sign(s);
+        const thigh = localAngles(
+          -p[s + "hip"],
+          a * p[s + "twist"],
+          a * p[s + "spread"],
+          "XZY",
+        );
+        cmd[s + "hip"] = -thigh.x / rad;
+        cmd[s + "spread"] = (a * thigh.z) / rad;
+        cmd[s + "twist"] = (a * thigh.y) / rad;
+      }
+    }
     for (const s of sides) {
       armTarget(cmd, p, s, settings);
       if (!tracking) {
@@ -184,9 +221,15 @@ export function puppet(mj) {
   }
   reset();
   let effort = 0;
-  const supports = ["drop", "back", "pelvisYaw", "turn", "lean", "bend"].map(
-    (name) => index[name],
-  );
+  const supports = [
+    "drop",
+    "back",
+    "pelvisYaw",
+    "pelvisRoll",
+    "turn",
+    "lean",
+    "bend",
+  ].map((name) => index[name]);
   function step(
     strength = 1,
     damping = 1,

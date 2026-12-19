@@ -12,6 +12,8 @@ import {
   Quaternion,
   Vector3 as V,
 } from "three";
+import { retarget } from "./motion.js";
+import { reflectPose } from "./input.js";
 import { footSolver } from "./feet.js";
 import { settings } from "./controls.js";
 import { assignHands, curls, handRig } from "./hands.js";
@@ -178,6 +180,65 @@ try {
   assert.ok(r.data.ncon >= 2);
   assert.ok(gap("knee") > 0.135);
   assert.ok(gap("ankle") > 0.095);
+  // McCracken, 15.1 s. Opposite hip and shoulder heights used to be
+  // carried entirely by the lumbar hinge even with both hips visible.
+  const w = Array.from({ length: 33 }, () => ({
+    x: 0,
+    y: 0,
+    z: 0,
+    visibility: 0,
+  }));
+  for (const [i, x, y, z] of [
+    [11, -178, -457, -138],
+    [12, -363, -225, -214],
+    [23, 75, -47, 4],
+    [24, -77, 47, -3],
+    [25, 228, 187, -159],
+    [26, -154, 372, -52],
+    [27, 324, 597, -38],
+    [28, -191, 713, 42],
+  ]) {
+    w[i] = { x: x / 1000, y: y / 1000, z: z / 1000, visibility: 1 };
+  }
+  function solve(p, hipTilt) {
+    r.reset(p, { ...settings, hipTilt });
+    const frame = {};
+    for (const [name, i] of Object.entries(r.bodies)) {
+      const q = r.data.xquat,
+        j = 4 * i;
+      frame[name] = {
+        p: new V().fromArray(r.data.xpos, 3 * i),
+        q: new Quaternion(q[j + 1], q[j + 2], q[j + 3], q[j]),
+      };
+    }
+    frame.pelvis.heading = new Quaternion().setFromAxisAngle(
+      new V(0, 1, 0),
+      p.pelvisYaw * rad,
+    );
+    footSolver().apply(frame, true, p, settings, 0);
+    return frame;
+  }
+  for (const mirror of [false, true]) {
+    const p = retarget(w, mirror);
+    close(p.pelvisRoll, mirror ? -18 : 18);
+    close(reflectPose(p).pelvisRoll, -p.pelvisRoll);
+    const level = solve(p, 0);
+    close(target("pelvisRoll"), 0);
+    const tilted = solve(p, 100);
+    assert.ok(Math.abs(target("lean")) < 13);
+    assert.ok(Math.abs(tilted.Lhip.p.y - tilted.Rhip.p.y) > 0.06);
+    close(tilted.torso.q.angleTo(level.torso.q), 0);
+    for (const s of ["L", "R"]) {
+      const ankle = s + "ankle";
+      close(tilted[ankle].p.distanceTo(level[ankle].p), 0);
+      close(tilted[ankle].q.angleTo(level[ankle].q), 0);
+    }
+  }
+  w[23].visibility = 0.2;
+  close(retarget(w, false).pelvisRoll, 0);
+  console.log(
+    "Shot put pelvic tilt, mirror, torso orientation and ankle preservation passed",
+  );
 } finally {
   r.dispose();
 }

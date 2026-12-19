@@ -281,7 +281,10 @@ export async function stage(host, rig) {
     return node;
   });
   const clearHands = handClearance(bind);
-  const hands = handRig(bind, frame.pelvis.q),
+  const heading = new Q(),
+    forward = new V(),
+    vertical = new V(0, 1, 0);
+  const hands = handRig(bind, heading),
     feet = footSolver();
   const tracks = trailColors.map((color) => {
     const geometry = new T.BufferGeometry();
@@ -366,6 +369,10 @@ export async function stage(host, rig) {
       f.p.fromArray(pos, f.id * 3).add(root);
       f.q.set(q[i + 1], q[i + 2], q[i + 3], q[i]);
     }
+    // Foot and wrist targets are measured in yaw space, without hip tilt.
+    forward.set(0, 0, 1).applyQuaternion(frame.pelvis.q);
+    heading.setFromAxisAngle(vertical, Math.atan2(forward.x, forward.z));
+    frame.pelvis.heading = heading;
     feet.apply(
       frame,
       rig.tracking,

@@ -2,6 +2,15 @@
 const groups = {
   Motion: [
     [
+      "hipTilt",
+      "Pelvic tilt",
+      0,
+      100,
+      100,
+      "%",
+      "Share side bends with the pelvis when both hips are visible. Zero keeps the hip line level.",
+    ],
+    [
       "adapt",
       "Confidence response",
       0,

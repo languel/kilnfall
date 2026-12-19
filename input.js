@@ -205,7 +205,7 @@ export function solveInput(
     for (const side of ["L", "R"])
       for (const joint of ["hip", "knee", "spread", "twist", "toe", "footYaw"])
         p[side + joint] = rest[side + joint];
-    p.squat = p.pelvisYaw = 0;
+    p.squat = p.pelvisRoll = p.pelvisYaw = 0;
   }
   const states = handTargets(
     p,
@@ -344,7 +344,7 @@ export function portraitAnchor() {
           p.nod = Math.max(-28, Math.min(36, p.nod + p.bend));
           p.tilt = Math.max(-27, Math.min(27, p.tilt + p.lean - lean));
         }
-        p.turn = p.bend = p.pelvisYaw = 0;
+        p.turn = p.bend = p.pelvisRoll = p.pelvisYaw = 0;
         p.lean = lean;
         return status;
       }
@@ -396,7 +396,7 @@ export function reflectPose(p) {
     if (key.startsWith("L") || key.startsWith("R")) {
       const k = key.slice(1);
       out[(key[0] === "L" ? "R" : "L") + k] = p[key] * handSign(k);
-    } else if (/^(lean|look|turn|pelvisYaw|tilt)$/.test(key))
+    } else if (/^(lean|look|turn|pelvisYaw|pelvisRoll|tilt)$/.test(key))
       out[key] = -p[key];
     else if (/^face_.*(Left|Right)$/.test(key))
       out[

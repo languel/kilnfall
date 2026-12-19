@@ -6,7 +6,7 @@ const smooth = (x) => {
 };
 const head = ["look", "nod", "tilt"];
 const joints = Object.keys(rest).filter((k) =>
-  /^[LR]|^(lean|bend|turn|squat|look|nod|tilt)$/.test(k),
+  /^[LR]|^(lean|bend|turn|pelvisRoll|squat|look|nod|tilt)$/.test(k),
 );
 const facial = Object.keys(rest).filter((k) =>
   /^(face_|jaw|blink|smile|pucker|brow)/.test(k),
@@ -98,7 +98,11 @@ export function idleMotion() {
     };
     for (const k of joints) {
       const age = clock - seen[k];
-      if (anchored && (k === "turn" || k === "lean" || k === "bend")) continue;
+      if (
+        anchored &&
+        (k === "pelvisRoll" || k === "turn" || k === "lean" || k === "bend")
+      )
+        continue;
       const arm = armKeys.has(k);
       const fade = arm
         ? smooth((age - 0.42) / 1.45)

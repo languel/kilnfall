@@ -1147,6 +1147,14 @@ async function run() {
   const rig = puppet(await load({ locateFile: () => wasm }));
   const view = await stage($("canvas"), rig);
   handContact = view.handContact;
+  function refreshTilt() {
+    if (paused && rig.tracking) {
+      rig.reset(pose, settings);
+      view.feet.reset();
+    }
+  }
+  $("hipTilt").addEventListener("input", refreshTilt);
+  $("defaults").addEventListener("click", refreshTilt);
   previewFrame = () => {
     pose = { ...tracked };
     rig.reset(pose, settings);
@@ -1464,7 +1472,9 @@ async function run() {
             : idle.step(tracked, held ? 0 : dt, supportedPortrait()));
         for (const n in pose) {
           const maxStep =
-            (["squat", "turn", "lean", "bend"].includes(n) ? 230 : 620) * dt;
+            (["squat", "turn", "lean", "bend", "pelvisRoll"].includes(n)
+              ? 230
+              : 620) * dt;
           const delta = command[n] - pose[n];
           // Reacquisition, looping and portrait mode can change the revolution count.
           pose[n] += Math.max(

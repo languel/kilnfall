@@ -22,6 +22,7 @@ MediaPipe is the browser default. For GNM Edge, follow the [Python setup](README
 | Case | What to check |
 | --- | --- |
 | [Reach in Face view](https://languel.github.io/kilnfall/?character=portrait&focus=face) | Let one cycle play and switch Camera motion between Free, Steady and Original. The lean should remain visible in Steady. Check Side, Perspective and the two-pane comparison too. |
+| [McCracken at 15.1 s](https://languel.github.io/kilnfall/?clip=lancement-du-poids-par-l-athlete-americain-mccraken-1900&character=portrait&focus=full&at=15.1) | In Front view, compare Motion → Pelvic tilt at 0% and 100%. Check the hip line, torso lean and both ankles, then mirror. |
 | [Betsy Ross](https://languel.github.io/kilnfall/?clip=betsy-ross-dance-1903&character=portrait&focus=full) | Watch jumps, landing, travel and framing, then try Face with Steady. Compare with [Ella Lola](https://languel.github.io/kilnfall/?clip=ella-lola-1898) for turns. |
 | [ASL near the face](https://languel.github.io/kilnfall/?clip=asl-flat-palm&character=portrait&focus=upper&at=1.7) | Check chin contact, then scrub to 5.2 s for the high reach. Check both hand views at quarter speed. The ASL studies are bundled separately from Médiathèque. |
 | [Maria’s wink](https://languel.github.io/kilnfall/?clip=wink&character=portrait&focus=face) | Compare the source and solved face through the wink and title cut. Distinguish idle motion on lost tracking from camera movement. |

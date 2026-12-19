@@ -112,6 +112,19 @@ export function retarget(w, mirror, prev = rest) {
     ? 0
     : prev.pelvisYaw +
       wrapDegrees(-Math.atan2(hips.z, hips.x) / rad - prev.pelvisYaw);
+  // Measure tilt independently of yaw. Suppress small asymmetries,
+  // collapsed hip baselines and poorly observed hip pairs.
+  const span = Math.hypot(hips.x, hips.z);
+  const roll = Math.atan2(hips.y, span) / rad;
+  const trust = lower
+    ? clamp(
+        (Math.min(w[23].visibility, w[24].visibility) - 0.46) / 0.34,
+        0,
+        1,
+      ) * clamp((span - 0.065) / 0.06, 0, 1)
+    : 0;
+  p.pelvisRoll =
+    trust * Math.sign(roll) * clamp((Math.abs(roll) - 3) * 0.69, 0, 18);
   p.turn = !upper
     ? 0
     : clamp(
