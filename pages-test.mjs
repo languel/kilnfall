@@ -47,6 +47,15 @@ try {
     await expect(page.locator("#" + section)).toHaveJSProperty("open", false);
     await page.click("#" + section + " > summary");
   }
+  await expect(page.locator("#focus")).toHaveValue("full");
+  await expect(page.locator("#projection")).toHaveValue("ortho");
+  await page.click("#grid");
+  await expect(page.locator("#grid")).toHaveAttribute("aria-pressed", "false");
+  await page.click("#front");
+  await page.selectOption("#projection", "persp");
+  await page.click("#side");
+  await page.click("#home");
+  await page.click("#grid");
   await page.click("#file");
   await page.click("#aslTab");
   await expect(page.locator("#aslGrid button")).toHaveCount(6);
@@ -81,6 +90,7 @@ try {
     "href",
     /commons.wikimedia.org/,
   );
+  await expect(page.locator("#handsMode")).toHaveValue("auto");
   await expect(page.locator("#faceMode")).toHaveValue("auto");
   await page.selectOption("#faceMode", "gnm");
   await expect(page.locator("#gnmHint")).toBeVisible();
@@ -133,7 +143,7 @@ try {
   await page.click("#expressions");
   await expect(page.locator("#focus")).toHaveValue("face");
   await page.selectOption("#character", "soma");
-  await expect(page.locator("#focus")).toHaveValue("auto");
+  await expect(page.locator("#focus")).toHaveValue("full");
   console.log("Iris loading, expression preview and return to SOMA passed");
   await page.selectOption("#character", "portrait");
   await page.selectOption("#focus", "face");

@@ -115,7 +115,7 @@ button svg {
   stroke-linejoin: round;
 }
 #presets .on,
-#bones[aria-pressed="true"] {
+.tools [aria-pressed="true"] {
   color: var(--hot);
   border-color: #df563a;
   background: var(--tint);
@@ -922,6 +922,7 @@ aside > details > summary span {
   text-align: right;
 }
 #character,
+#projection,
 #focus {
   color: inherit;
   font: inherit;
@@ -941,6 +942,9 @@ aside > details > summary span {
   gap: 6px;
   margin-top: 8px;
 }
+#front,
+#side,
+#projection,
 #focus {
   flex: 1;
   font-size: 13px;

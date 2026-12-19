@@ -62,15 +62,41 @@
               title="Face prioritizes facial landmarks and opens face tools. Hand views sample hands more often. All views keep body tracking. Drag to orbit."
             >
               <option value="auto">Auto view</option>
-              <option value="full">Full body</option>
+              <option value="full" selected>Full body</option>
               <option value="upper">Upper body</option>
               <option value="face">Face</option>
               <option value="L">Left hand</option>
-              <option value="R">Right hand</option></select
-            ><button title="Show skeleton" id="bones" aria-pressed="false">
+              <option value="R">Right hand</option>
+            </select>
+            <select
+              id="projection"
+              aria-label="Camera projection"
+              title="Orthographic keeps size constant with depth. Perspective makes nearer objects appear larger."
+            >
+              <option value="ortho">Orthographic</option>
+              <option value="persp">Perspective</option>
+            </select>
+          </div>
+          <div class="tools">
+            <button
+              id="front"
+              title="Look straight at the stage from the front"
+            >
+              Front
+            </button>
+            <button id="side" title="Look at the stage from the side">
+              Side
+            </button>
+            <button
+              id="grid"
+              title="Show floor grid and reference ring"
+              aria-label="Floor grid"
+              aria-pressed="true"
+            >
+              <i data-lucide="grid-3x3"></i>
+            </button>
+            <button title="Show skeleton" id="bones" aria-pressed="false">
               <i data-lucide="bone"></i></button
-            ><button title="Side view" id="side">
-              <i data-lucide="axis-3d"></i></button
             ><button title="Reset view" id="home">
               <i data-lucide="scan"></i>
             </button>

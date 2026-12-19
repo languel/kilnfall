@@ -36,7 +36,7 @@ try {
   }
   await p.getByText("Rest", { exact: true }).click();
   await expect(el("referenceLink")).toBeHidden();
-  await expect(el("focus")).toHaveValue("auto");
+  await expect(el("focus")).toHaveValue("full");
   expect(errors).toEqual([]);
 } finally {
   await b.close();

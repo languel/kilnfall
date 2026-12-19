@@ -21,7 +21,7 @@ import {
   Play,
   RotateCcw,
   Bone,
-  Axis3d,
+  Grid3x3,
   Scan,
   Moon,
   Sun,
@@ -84,7 +84,7 @@ const icons = () =>
       Play,
       RotateCcw,
       Bone,
-      Axis3d,
+      Grid3x3,
       Scan,
       Moon,
       Sun,
@@ -212,7 +212,7 @@ function choose(name) {
         : "Planted stance";
   if (name !== "Archive") {
     if (preset === "Archive" && $("focus").value === "upper") {
-      $("focus").value = "auto";
+      $("focus").value = "full";
       $("focus").onchange?.();
     }
     $("reference").value = "";
@@ -227,7 +227,7 @@ function choose(name) {
     name !== "Expressions" &&
     $("focus").value === "face"
   ) {
-    $("focus").value = "auto";
+    $("focus").value = "full";
     $("focus").onchange?.();
   }
   preset = name;
@@ -1235,7 +1235,15 @@ async function run() {
     syncTools();
   };
   $("home").onclick = () => view.home();
-  $("side").onclick = () => view.home(true);
+  $("front").onclick = () => view.align(false);
+  $("side").onclick = () => view.align(true);
+  $("grid").onclick = () => {
+    const visible = $("grid").getAttribute("aria-pressed") !== "true";
+    $("grid").setAttribute("aria-pressed", visible);
+    view.showGrid(visible);
+  };
+  $("projection").onchange = () =>
+    view.perspective($("projection").value === "persp");
   $("bones").onclick = () => {
     $("bones").setAttribute(
       "aria-pressed",
@@ -1369,7 +1377,7 @@ async function run() {
     if (!paused) {
       if (rig.tracking !== (mode !== "demo")) {
         rig.setTracking(mode !== "demo");
-        view.home();
+        view.reframe();
         view.feet.reset();
         pose = { ...rest };
       }

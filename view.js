@@ -21,17 +21,22 @@ export async function stage(host, rig) {
   orbit.enablePan = true;
   orbit.minZoom = 0.64;
   orbit.maxZoom = 16;
-  orbit.maxPolarAngle = 1.57;
+  orbit.maxPolarAngle = Math.PI / 2;
   orbit.minPolarAngle = 0.28;
   let portrait = false,
     upperBody = false,
-    focus = "auto";
+    focus = "full";
   const followsTarget = () => focus !== "auto" && focus !== "full";
-  function home(side = false) {
+  let customAngle = false;
+  orbit.addEventListener("start", () => {
+    customAngle = true;
+  });
+  function home() {
+    customAngle = false;
     if (followsTarget()) {
       const x = focus === "L" ? 1 : focus === "R" ? -1 : 0;
       orbit.target.set(0, 1, 0);
-      cam.position.set(side ? 5 : x * 3, 1, side ? 0 : 5);
+      cam.position.set(x * 3, 1, 5);
       cam.zoom = x ? 8 : focus === "upper" ? 2.35 : 6;
       cam.updateProjectionMatrix();
       orbit.update();
@@ -39,7 +44,7 @@ export async function stage(host, rig) {
     }
     if (portrait && focus === "auto") {
       orbit.target.set(0, upperBody ? 1.29 : 1.53, -0.03);
-      cam.position.set(side ? 5 : 0, 1.58, side ? 0 : 5);
+      cam.position.set(0, 1.58, 5);
       cam.zoom = upperBody ? 1.8 : 3.85;
       cam.updateProjectionMatrix();
       orbit.update();
@@ -48,13 +53,22 @@ export async function stage(host, rig) {
     const center = rig.tracking ? 0.68 : 0;
     orbit.target.set(0, 1, center);
     cam.position.set(
-      side ? 5 : rig.tracking ? 2.65 : 1.72,
+      rig.tracking ? 2.65 : 1.72,
       rig.tracking ? 2.45 : 1.82,
-      center + (side ? 0 : 6),
+      center + 6,
     );
     cam.zoom = rig.tracking ? 0.76 : 1;
     cam.updateProjectionMatrix();
     orbit.update();
+  }
+  function reframe() {
+    const direction = customAngle && cam.position.clone().sub(orbit.target);
+    home();
+    if (direction) {
+      cam.position.copy(orbit.target).add(direction);
+      orbit.update();
+      customAngle = true;
+    }
   }
   home();
   new ResizeObserver(() => {
@@ -276,14 +290,34 @@ export async function stage(host, rig) {
     return { trail, dot, path: [] };
   });
   const root = new V();
-  const paneCamera = cam.clone();
+  // Keep one orbit controller. Match the visible height at its target plane
+  // for either projection, including after a resize or a change in zoom.
+  const lens = new T.PerspectiveCamera(40, 1, cam.near, cam.far);
+  const orthoPane = cam.clone(),
+    perspectivePane = lens.clone();
+  let perspective = false;
+  function camera() {
+    if (!perspective) return cam;
+    const distance = 3.6;
+    lens.position
+      .subVectors(cam.position, orbit.target)
+      .setLength(distance)
+      .add(orbit.target);
+    lens.quaternion.copy(cam.quaternion);
+    lens.aspect = cam.right / cam.top;
+    lens.fov = T.MathUtils.radToDeg(2 * Math.atan(cam.top / distance));
+    lens.zoom = cam.zoom;
+    lens.updateProjectionMatrix();
+    lens.updateMatrixWorld();
+    return lens;
+  }
   let revision = -1,
     clock = 0;
   function draw(pose, elapsed, motion) {
     if (portrait !== motion.portrait) {
       portrait = motion.portrait;
       upperBody = motion.upperBody;
-      if (focus !== "full") home();
+      if (focus === "auto") reframe();
     }
     const lab = motion.lab;
     const split = lab && lab.mode !== "single" && lab.mode !== "studio";
@@ -418,42 +452,51 @@ export async function stage(host, rig) {
       lines.needsUpdate = true;
     }
     if (followsTarget()) {
-      const target =
-        motion.steady && focus === "face"
-          ? bind[4].clone().add(new V(0, 0.157, 0.119))
-          : focus === "upper"
-            ? points[4].clone().add(new V(0, -0.112, 0))
-            : iris?.scene.visible
-              ? iris.target(focus)
-              : focus === "face"
-                ? points[9]
-                    .clone()
-                    .lerp(points[10], 0.5)
-                    .add(new V(0, -0.035, 0))
-                : points[focus === "L" ? 25 : 53];
+      let target;
+      if (focus === "upper")
+        target = points[4].clone().add(new V(0, -0.112, 0));
+      else if (iris?.scene.visible) target = iris.target(focus);
+      else if (focus === "face") {
+        // Follow the moving skull, not the eyes or a fixed rest-pose point.
+        // Translate both ends of the camera rig without orbiting the actor.
+        target = points[6].clone().add(new V(0, 0.034, 0));
+      } else target = points[focus === "L" ? 25 : 53];
+      if (focus === "face" && elapsed > 0 && !motion.held) {
+        // Absorb small tracking jitters but bound lag on fast steps and cuts.
+        const lag = orbit.target
+          .clone()
+          .sub(target)
+          .multiplyScalar(Math.exp(-elapsed / 0.065));
+        target.add(lag.clampLength(0, (0.025 / cam.zoom) * 6));
+      }
       cam.position.add(target.clone().sub(orbit.target));
       orbit.target.copy(target);
     }
     orbit.update();
+    const active = camera();
     if (
       (!iris?.scene.visible && !portraitOn) ||
       !lab ||
       (portraitOn && !split)
     ) {
-      renderer.render(scene, cam);
+      renderer.render(scene, active);
       return;
     }
     if (!split) {
       iris.applyFace(lab.solved, settings, lab.coupling);
-      renderer.render(scene, cam);
+      renderer.render(scene, active);
       return;
     }
     const w = host.clientWidth,
       h = host.clientHeight,
       half = Math.floor(w / 2);
-    paneCamera.copy(cam);
-    paneCamera.left *= 0.5;
-    paneCamera.right *= 0.5;
+    const paneCamera = perspective ? perspectivePane : orthoPane;
+    paneCamera.copy(active);
+    if (perspective) paneCamera.aspect = half / h;
+    else {
+      paneCamera.left *= 0.5;
+      paneCamera.right *= 0.5;
+    }
     paneCamera.zoom *= Math.min(1, (half / h) * 1.55);
     paneCamera.updateProjectionMatrix();
     renderer.setScissorTest(true);
@@ -493,7 +536,7 @@ export async function stage(host, rig) {
         1 - ((e.clientY - r.top) * 2) / r.height,
         0,
       );
-      ray.setFromCamera(cursor, cam);
+      ray.setFromCamera(cursor, camera());
     }
     const nearest = () =>
       [14, 42].find((i) => ray.ray.distanceToPoint(points[i]) < 0.112);
@@ -548,6 +591,21 @@ export async function stage(host, rig) {
   return {
     handContact: pairSolver(bind),
     home,
+    reframe,
+    align(side) {
+      customAngle = true;
+      const distance = cam.position.distanceTo(orbit.target);
+      cam.position
+        .set(side ? distance : 0, 0, side ? 0 : distance)
+        .add(orbit.target);
+      orbit.update();
+    },
+    showGrid(visible) {
+      grid.visible = ring.visible = visible;
+    },
+    perspective(enabled) {
+      perspective = enabled;
+    },
     draw,
     overlay,
     drag,
@@ -556,7 +614,7 @@ export async function stage(host, rig) {
     prepareIris,
     focus(value) {
       focus = value;
-      home();
+      reframe();
     },
   };
 }
