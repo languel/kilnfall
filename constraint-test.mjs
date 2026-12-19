@@ -2,6 +2,7 @@ import {
   limitDigit,
   segmentDistanceSq,
   handClearance,
+  clearChest,
 } from "./hand-constraints.js";
 import assert from "node:assert/strict";
 import { shoulderDrive, shoulderShapes } from "./shoulder-shapes.js";
@@ -621,3 +622,53 @@ import { faceContact } from "./face-contact.js";
     "SOMA shoulder shapes, lateral reach, independent sides and rest pose passed",
   );
 }
+
+// ASL flat palm, 3.776 s. Replay the measured shoulder, elbow and buried
+// wrist in torso space on both sides, including a turn past 90 degrees.
+for (const wrist of [14, 42]) {
+  const sign = wrist === 14 ? 1 : -1;
+  const torso = part(0.37, 1.05, -0.25);
+  torso.q.setFromAxisAngle(new V(0, 1, 0), sign * 2.3);
+  const world = (x, y, z) =>
+    new V(x * sign, y, z).applyQuaternion(torso.q).add(torso.p);
+  const points = bind.map(() => world(0.01, 0.26, 0.14));
+  points[wrist - 2] = world(0.161, 0.352, -0.013);
+  points[wrist - 1] = world(0.287, 0.095, 0.028);
+  points[wrist] = world(0.05, 0.21, 0.088);
+  const bones = points.map((p, i) => ({
+    position: p.clone().sub(bind[i]),
+    quaternion: new Quaternion(),
+  }));
+  const before = points.map((p) => p.clone());
+  clearChest(bind, bones, points, torso, wrist, 1);
+  const depth = points[wrist]
+    .clone()
+    .sub(torso.p)
+    .applyQuaternion(torso.q.clone().invert());
+  assert.ok(depth.z >= 0.15 && depth.z < 0.17);
+  close(depth.x, sign * 0.05);
+  close(depth.y, 0.21);
+  close(points[wrist - 2].distanceTo(before[wrist - 2]), 0);
+  for (let i = wrist - 2; i < wrist; i++)
+    close(
+      points[i].distanceTo(points[i + 1]),
+      before[i].distanceTo(before[i + 1]),
+    );
+  for (let i = wrist - 2; i <= wrist + 24; i++) {
+    const skinned = bind[i]
+      .clone()
+      .applyQuaternion(bones[i].quaternion)
+      .add(bones[i].position);
+    close(skinned.distanceTo(points[i]), 0);
+    if (i >= wrist)
+      close(
+        points[i].distanceTo(points[wrist]),
+        before[i].distanceTo(before[wrist]),
+      );
+  }
+  // Reapplying to a clear pose should not keep pushing the arm away.
+  const corrected = points[wrist].clone();
+  clearChest(bind, bones, points, torso, wrist, 1);
+  close(corrected.distanceTo(points[wrist]), 0);
+}
+console.log("Turned and mirrored ASL wrist clearance passed");

@@ -1,45 +1,9 @@
+import { solveTwoLink } from "./two-link.js";
 import { Ray, Line3, Vector3 as V, Quaternion as Q } from "three";
 import { sides, rad, clamp } from "./rig.js";
 const up = new V(0, 1, 0),
   pitch = new V(1, 0, 0);
 const ankleHeight = 0.072;
-function rotateSegment(body, from, to) {
-  body.q.premultiply(
-    new Q().setFromUnitVectors(from.normalize(), to.normalize()),
-  );
-}
-// Two-link correction on the visible skeleton. Keep the pole in the original
-// knee plane and bound extension so a planted foot cannot stretch the leg.
-export function solveLeg(hip, knee, ankle, target) {
-  const thigh = knee.p.clone().sub(hip.p),
-    shin = ankle.p.clone().sub(knee.p);
-  const a = thigh.length(),
-    b = shin.length();
-  const line = target.clone().sub(hip.p);
-  const d = clamp(line.length(), Math.abs(a - b) + 0.005, a + b - 0.0008);
-  line.normalize();
-  // Carry the previous knee bend direction into the target plane.
-  const previous = thigh.clone().add(shin).normalize();
-  const pole = thigh
-    .clone()
-    .projectOnPlane(previous)
-    .applyQuaternion(new Q().setFromUnitVectors(previous, line));
-  if (pole.length() < 0.004)
-    pole.set(0, 0, 1).applyQuaternion(hip.q).projectOnPlane(line);
-  const along = (a * a - b * b + d * d) / (2 * d);
-  const upper = line
-    .clone()
-    .multiplyScalar(along)
-    .addScaledVector(
-      pole.normalize(),
-      Math.sqrt(Math.max(0, a * a - along * along)),
-    );
-  const lower = line.multiplyScalar(d).sub(upper);
-  knee.p.copy(hip.p).add(upper);
-  ankle.p.copy(knee.p).add(lower);
-  rotateSegment(hip, thigh, upper);
-  rotateSegment(knee, shin, lower);
-}
 // A visual lock runs after MuJoCo. Check the same leg capsules before
 // accepting its correction so an old anchor cannot push through a shin.
 const ray = new Ray(),
@@ -76,7 +40,7 @@ function plantLeg(frame, s, foot, target, state) {
     joint = knee.p.clone(),
     upper = hip.q.clone(),
     lower = knee.q.clone();
-  solveLeg(hip, knee, foot, target);
+  solveTwoLink(hip, knee, foot, target);
   if (legGap(frame) < Math.min(-0.003, before - 0.001)) {
     foot.p.copy(ankle);
     knee.p.copy(joint);

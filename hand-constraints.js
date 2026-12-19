@@ -1,3 +1,4 @@
+import { solveTwoLink } from "./two-link.js";
 import { Vector3 as V, Quaternion as Q } from "three";
 import { clamp, rad } from "./rig.js";
 
@@ -132,6 +133,94 @@ export function handContacts(bind, wrist) {
   };
 }
 
+// The proxy capsule in MuJoCo is narrower than the visible rib cage.
+// Solve in the torso frame, where +Z is forward even during a full turn.
+function chestLift(p, radius) {
+  // Rounded front shell in metres, widening from the waist to the ribs.
+  const half = 0.022 + 0.033 * clamp((p.y - 0.08) / 0.15, 0, 1);
+  const dx = Math.max(0, Math.abs(p.x) - half);
+  const dy = p.y - clamp(p.y, 0.01, 0.265);
+  const r = 0.118 + radius;
+  const d2 = dx * dx + dy * dy;
+  if (d2 >= r * r || p.z >= r || p.z <= -0.05) return 0;
+  // Fade at the sides and back so a resting arm or a reach behind the
+  // back doesn't get pulled around the front of the character.
+  const z = Math.sqrt(r * r - d2);
+  return (
+    Math.max(0, z - p.z) *
+    clamp(z / 0.065, 0, 1) *
+    clamp((p.z + 0.05) / 0.07, 0, 1)
+  );
+}
+
+export function clearChest(bind, bones, points, torso, wrist, strength) {
+  const inv = torso.q.clone().invert();
+  const local = (p) => p.clone().sub(torso.p).applyQuaternion(inv);
+  const start = local(points[wrist]);
+  if (
+    start.y < -0.34 ||
+    start.y > 0.65 ||
+    Math.abs(start.x) > 0.48 ||
+    start.z > 0.43
+  )
+    return;
+  const elbow = local(points[wrist - 1]);
+  const sample = new V();
+  let lift = chestLift(start, 0.033);
+  function forearmLift() {
+    let depth = 0;
+    for (const t of [0.2, 0.4, 0.6, 0.8]) {
+      sample.lerpVectors(start, elbow, t);
+      depth = Math.max(depth, chestLift(sample, 0.033 + 0.012 * t));
+    }
+    return depth;
+  }
+  lift = Math.max(lift, forearmLift());
+  for (const base of bases) {
+    for (let i = 0; i < 4; i++) {
+      sample
+        .copy(points[wrist + base + i])
+        .sub(torso.p)
+        .applyQuaternion(inv);
+      lift = Math.max(lift, chestLift(sample, i ? 0.009 : 0.018));
+      if (!i) lift = Math.max(lift, chestLift(sample.lerp(start, 0.5), 0.024));
+    }
+  }
+  if (lift < 0.0001) return;
+  const pivot = points[wrist].clone();
+  const forward = new V(0, 0, 1).applyQuaternion(torso.q);
+  const segment = (i) => ({ p: points[i], q: bones[i].quaternion });
+  const shoulder = segment(wrist - 2),
+    joint = segment(wrist - 1),
+    hand = segment(wrist);
+  const target = pivot.clone();
+  // The elbow follows only part of the wrist displacement. Recheck the
+  // sleeve after IK, bounding additional travel for unreachable poses.
+  const limit = lift + 0.025;
+  for (let pass = 0; pass < 4; pass++) {
+    target.copy(pivot).addScaledVector(forward, lift * strength);
+    solveTwoLink(shoulder, joint, hand, target);
+    if (lift >= limit) break;
+    start.copy(hand.p).sub(torso.p).applyQuaternion(inv);
+    elbow.copy(joint.p).sub(torso.p).applyQuaternion(inv);
+    const residual = forearmLift();
+    if (residual < 0.0001) break;
+    lift = Math.min(limit, lift + residual);
+  }
+  for (let i = wrist - 2; i < wrist; i++)
+    bones[i].position
+      .copy(bind[i])
+      .applyQuaternion(bones[i].quaternion)
+      .negate()
+      .add(points[i]);
+  // Translate the whole articulated hand together, retaining its grasp.
+  const shift = points[wrist].clone().sub(pivot);
+  for (let i = wrist; i <= wrist + 24; i++) {
+    if (i !== wrist) points[i].add(shift);
+    bones[i].position.add(shift);
+  }
+}
+
 // MuJoCo carries a rigid palm proxy on each forearm. Check the actual
 // skinned finger chains after wrist rotation as well. Rotate the whole
 // hand about its wrist, preserving finger lengths and grasp shape.
@@ -153,6 +242,8 @@ export function handClearance(bind) {
   }
   return (bones, points, frame, strength) => {
     if (!strength) return;
+    for (const wrist of [14, 42])
+      clearChest(bind, bones, points, frame.torso, wrist, strength);
     local(chestA, frame.torso, 0.06);
     local(chestB, frame.torso, 0.275);
     local(skull, frame.head, 0.17, 0.04);

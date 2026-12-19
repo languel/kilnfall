@@ -183,7 +183,7 @@ const groups = {
       100,
       100,
       "%",
-      "Separate fingers and steer wrists away from body contact. Lower for tighter pinches. Joint limits stay active.",
+      "Separate fingers and move the arm to clear the chest. Lower values allow closer contact and more overlap.",
     ],
     [
       "wrist",
