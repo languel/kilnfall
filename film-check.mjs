@@ -32,7 +32,7 @@ try {
     if (clip === "eyes") {
       await expect(el("clipTime")).toBeVisible();
       await el("clipTime").fill("12");
-      await expect(el("state")).toHaveText("Paused");
+      await expect(el("play")).toHaveAttribute("title", "Resume simulation");
       await expect(el("faceQuality")).toContainText("478 points", {
         timeout: 10000,
       });

@@ -9,7 +9,7 @@ try {
   p.on("pageerror", (e) => errors.push(e.message));
   const el = (id) => p.locator("#" + id);
   await p.goto(process.env.SITE_URL || "http://127.0.0.1:5193/");
-  await expect(el("state")).toHaveText("Running", { timeout: 30000 });
+  await expect(page.locator("#canvas canvas")).toBeVisible({ timeout: 30000 });
   if (process.env.IRIS) {
     await el("character").selectOption("iris");
     await expect(el("character")).toBeEnabled({ timeout: 30000 });

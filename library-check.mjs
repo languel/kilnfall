@@ -18,7 +18,7 @@ try {
     times: 1,
   });
   await page.goto(root);
-  await expect(el("state")).toHaveText("Running", { timeout: 30000 });
+  await expect(page.locator("#canvas canvas")).toBeVisible({ timeout: 30000 });
   await el("file").click();
   await expect(el("retryCatalog")).toBeVisible();
   await el("retryCatalog").click();

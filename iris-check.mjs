@@ -16,7 +16,7 @@ try {
   });
   const el = (id) => page.locator("#" + id);
   await page.goto(process.env.SITE_URL || "http://127.0.0.1:5193/");
-  await expect(el("state")).toHaveText("Running", { timeout: 30000 });
+  await expect(page.locator("#canvas canvas")).toBeVisible({ timeout: 30000 });
   await page.getByText("Rest", { exact: true }).click();
   await el("character").selectOption("iris");
   await expect(el("character")).toBeEnabled({ timeout: 45000 });

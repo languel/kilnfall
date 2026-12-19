@@ -19,7 +19,7 @@ try {
   });
   await page.goto(process.env.SITE_URL || "http://127.0.0.1:5193/");
   const loc = (id) => page.locator("#" + id);
-  await expect(loc("state")).toHaveText("Running", { timeout: 30000 });
+  await expect(page.locator("#canvas canvas")).toBeVisible({ timeout: 30000 });
   const position = () => loc("timeline").evaluate((el) => el.value);
   for (const camera of [false, true]) {
     await loc(camera ? "camera" : "sample").click();

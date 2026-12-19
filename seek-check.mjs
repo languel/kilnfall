@@ -17,7 +17,7 @@ try {
   await expect(el("record")).toBeEnabled({ timeout: 35000 });
   async function seek(t) {
     await el("clipTime").fill(String(t));
-    await expect(el("state")).toHaveText("Paused");
+    await expect(el("play")).toHaveAttribute("title", "Resume simulation");
     await expect(el("signal")).toHaveText("Frame tracked", { timeout: 10000 });
     await expect(el("clipPosition")).toContainText(t.toFixed(1) + " /");
     await expect(el("stance")).toContainText(/legs? tracked/);

@@ -46,7 +46,7 @@ try {
     await expect(el("character")).toBeEnabled({ timeout: 30000 });
     await expect(el("character")).toHaveValue("female");
     await expect(el("scrub")).toHaveValue(version);
-    await expect(el("state")).toHaveText("Paused");
+    await expect(el("play")).toHaveAttribute("title", "Resume simulation");
     await page.waitForTimeout(320);
     await shot("lab-female");
     await el("character").selectOption("portrait");
