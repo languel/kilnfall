@@ -34,7 +34,9 @@ try {
   await page.evaluate(() => (window.drop = true));
   await expect(signal).toContainText("Idle");
   await page.waitForTimeout(1700);
-  const rect = await page.locator("#paneRight").boundingBox();
+  const rect = await page.locator("#scene").boundingBox();
+  rect.width /= 2;
+  rect.x += rect.width;
   const head = () =>
     page.screenshot({
       clip: {

@@ -23,6 +23,9 @@ import {
   Bone,
   Axis3d,
   Scan,
+  Moon,
+  Sun,
+  PanelRightClose,
 } from "lucide";
 import { puppet, rest, dt, wrapDegrees } from "./rig.js";
 import { stage } from "./view.js";
@@ -83,9 +86,63 @@ const icons = () =>
       Bone,
       Axis3d,
       Scan,
+      Moon,
+      Sun,
+      PanelRightClose,
     },
   });
 icons();
+function theme(dark) {
+  document.documentElement.classList.toggle("dark", dark);
+  $("theme").setAttribute("aria-pressed", dark);
+}
+let preferred;
+try {
+  preferred = localStorage.getItem("kilnfall.theme");
+} catch {}
+theme(
+  preferred
+    ? preferred === "dark"
+    : matchMedia("(prefers-color-scheme: dark)").matches,
+);
+$("theme").onclick = () => {
+  const dark = !document.documentElement.classList.contains("dark");
+  theme(dark);
+  try {
+    localStorage.setItem("kilnfall.theme", dark ? "dark" : "light");
+  } catch {}
+};
+
+function present(on) {
+  document.body.classList.toggle("presenting", on);
+  $("panel").hidden = on;
+  (on ? $("scene") : $("present")).focus({ preventScroll: on });
+}
+$("present").onclick = () => present(true);
+let tap;
+$("scene").addEventListener("pointerdown", (e) => {
+  tap = $("panel").hidden && e.isPrimary && e.button === 0 ? e : null;
+});
+$("scene").addEventListener("pointerup", (e) => {
+  if (
+    tap &&
+    e.pointerId === tap.pointerId &&
+    Math.hypot(e.clientX - tap.clientX, e.clientY - tap.clientY) < 6 &&
+    e.timeStamp - tap.timeStamp < 450
+  )
+    present(false);
+  tap = null;
+});
+window.addEventListener("keydown", (e) => {
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || $("videoPicker").open)
+    return;
+  if (e.key === "Escape" && $("panel").hidden) present(false);
+  if (
+    e.key.toLowerCase() === "p" &&
+    !e.target.closest("input,select,textarea,[contenteditable]")
+  )
+    present(!$("panel").hidden);
+});
 const shapes = {
   Reach:
     "M18 14L23 28M18 14L9 17 3 27M18 14L27 11 33 2M23 28L17 44M23 28L34 43",
@@ -1445,7 +1502,7 @@ async function run() {
       lastOverlay?.image
         ?.slice(23, 25)
         .every((v) => v.visibility > 0.6 && v.y < 1);
-    $("hint").hidden = close || $("focus").value !== "auto";
+
     motion.depth = +$("depth").value / 100;
     motion.revision = revision;
     motion.held = held || paused;

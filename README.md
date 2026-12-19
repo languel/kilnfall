@@ -19,6 +19,12 @@ Open http://127.0.0.1:5193. The install downloads checksummed SOMA and MediaPipe
 
 GitHub Actions tests pull requests and pushes to main, including a Chromium smoke test under /kilnfall/. A passing main build deploys dist to Pages.
 
+## Presentation and controls
+
+Press **P** or use the panel button beside the theme switch to fill the window with the stage. Tap the stage or press **Esc** to bring the controls back. Dragging still orbits the camera. **Space** pauses or resumes playback when the stage has focus.
+
+Click a section heading to fold it independently. Playback and display controls stay at the top of the panel. The sun and moon switch changes the panel and stage together. Kilnfall starts with your system theme and remembers your choice in this browser.
+
 ## First session
 
 1. Try **Reach**, **Guard**, **Squat** and **Rest**. Drag near either wrist for a temporary frontal arm override. Release to follow the source again. Drag empty space to orbit, right-drag to pan and scroll to zoom. The three viewport buttons show the skeletal landmarks, switch to profile and reset the view.
@@ -45,13 +51,13 @@ These studies use shoulder-relative arm paths, approximate head angles and the e
 
 ## SOMA Human
 
-Select **SOMA Human · Male** or **SOMA Human · Female** above the stage while live, looping or paused. Try the [male](https://languel.github.io/kilnfall/?character=portrait&focus=face) and [female](https://languel.github.io/kilnfall/?character=female&focus=face) presets. The presets share joint positions, dynamics and export channels. The differences in face and body contours, hair, suit and skin are visual. The collar and cuffs follow the skinned mesh, with the sleeve boundaries perpendicular to each forearm. The head is subdivided from the existing SOMA mesh. The build bakes diffuse visibility from 144 directions. The browser generates skin, eyes, teeth, tapered hair strands, moving brows and lashes, clothing and regional facial deformations. These are artistic approximations. The actor’s proportions calibrate movement without changing the avatar’s identity.
+Select **SOMA Human · Male** or **SOMA Human · Female** under **Stage** while live, looping or paused. Try the [male](https://languel.github.io/kilnfall/?character=portrait&focus=face) and [female](https://languel.github.io/kilnfall/?character=female&focus=face) presets. The presets share joint positions, dynamics and export channels. The differences in face and body contours, hair, suit and skin are visual. The collar and cuffs follow the skinned mesh, with the sleeve boundaries perpendicular to each forearm. The head is subdivided from the existing SOMA mesh. The build bakes diffuse visibility from 144 directions. The browser generates skin, eyes, teeth, tapered hair strands, moving brows and lashes, clothing and regional facial deformations. These are artistic approximations. The actor’s proportions calibrate movement without changing the avatar’s identity.
 
 Choose a **Médiathèque** clip in Face view to run the same tracker on [Demenÿ speaking](https://languel.github.io/kilnfall/?character=portrait&focus=face&clip=speech), [Maria’s wink](https://languel.github.io/kilnfall/?character=portrait&focus=face&clip=wink), [Cesare opening his eyes](https://languel.github.io/kilnfall/?character=portrait&focus=face&clip=eyes) or [Fred Ott sneezing](https://languel.github.io/kilnfall/?character=portrait&focus=face&clip=sneeze). The two GIF sources use Médiathèque’s MP4 encodes for video timing. All clips run the same body, hand and face tracking pipeline. The older footage includes heavy makeup, head turns and blurred frames. Tracking can drop during quick movement. Use the speed menu beside the source timeline to play at 0.25× through 2×. Tracking follows the video, so recording a take captures the selected speed. Drag the timeline to pause on any frame. The 12-second recording limit also applies to excerpts from longer clips. **Compare → Source** shows the film alongside the avatar and seeks to captured media timestamps on replay. Live camera replay shows landmarks only. The source follows the **Mirror input** setting, including title cards.
 
 ## Iris and expression tracking
 
-Choose **Iris** from the character menu at the upper left. It loads a textured, clothed MakeHuman avatar on demand (8.7 MiB) and reuses the SOMA motion controller. Different limb lengths can shift its hand and foot contacts. Try **Study → Preview expressions**, or select **Face** in the view menu with Camera or Video. Choose **Auto view** to return to body framing.
+Choose **Iris** from the character menu under **Stage**. It loads a textured, clothed MakeHuman avatar on demand (8.7 MiB) and reuses the SOMA motion controller. Different limb lengths can shift its hand and foot contacts. Try **Study → Preview expressions**, or select **Face** in the view menu with Camera or Video. Choose **Auto view** to return to body framing.
 
 Iris maps all 51 non-neutral MediaPipe expression channels across skin, eyeballs, brows, lashes, teeth and tongue. **Controller → Face** has separate controls for eyes and brows, gaze, and mouth and cheeks. The overall expression gain is under Motion. Look at the lens, relax your face and click **Set neutral face** to subtract a resting bias from incoming scores. The reference resets on a source change. Gaze is an estimate. This is a lightweight blendshape rig with no MetaHuman runtime or dependencies.
 

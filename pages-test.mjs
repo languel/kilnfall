@@ -35,6 +35,18 @@ try {
     "title",
     "Pause simulation",
   );
+  const dark = await page.locator("#theme").getAttribute("aria-pressed");
+  await page.click("#theme");
+  await expect(page.locator("#theme")).toHaveAttribute(
+    "aria-pressed",
+    String(dark !== "true"),
+  );
+  await page.click("#theme");
+  for (const section of ["stageTools", "controllerTools", "physicsTools"]) {
+    await page.click("#" + section + " > summary");
+    await expect(page.locator("#" + section)).toHaveJSProperty("open", false);
+    await page.click("#" + section + " > summary");
+  }
   await page.click("#file");
   await page.click("#aslTab");
   await expect(page.locator("#aslGrid button")).toHaveCount(6);
@@ -46,6 +58,25 @@ try {
     1080,
     { timeout: 15000 },
   );
+  await page.click("#motionTools > summary");
+  await page.click("#present");
+  await expect(page.locator("#panel")).toBeHidden();
+  await expect(page.locator("#canvas canvas")).toHaveCSS(
+    "width",
+    page.viewportSize().width + "px",
+  );
+  const time = () =>
+    page.locator("#monitor video").evaluate((video) => video.currentTime);
+  const before = await time();
+  await expect.poll(time, { timeout: 15000 }).not.toBe(before);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#motionTools")).toHaveJSProperty("open", false);
+  await page.keyboard.press("p");
+  await expect(page.locator("#panel")).toBeHidden();
+  await page.mouse.click(30, 30);
+  await expect(page.locator("#panel")).toBeVisible();
+  await page.click("#motionTools > summary");
+  console.log("Presentation, theme and section controls passed");
   await expect(page.locator("#filmLink")).toHaveAttribute(
     "href",
     /commons.wikimedia.org/,

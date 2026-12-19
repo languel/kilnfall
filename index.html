@@ -9,25 +9,53 @@
   </head>
   <body>
     <main>
-      <section id="scene">
+      <section
+        id="scene"
+        tabindex="-1"
+        aria-label="Stage. In presentation mode, tap or press Escape to restore controls."
+      >
         <div id="canvas"></div>
-        <div class="top">
-          <div>
-            <h1>
-              <select
-                id="character"
-                aria-label="Character"
-                title="SOMA Human adds procedural skin and a full facial rig to SOMA. Iris is the MakeHuman comparison."
-              >
-                <option value="soma">SOMA</option>
-                <option value="portrait">SOMA Human · Male</option>
-                <option value="female">SOMA Human · Female</option>
-                <option value="iris">Iris</option>
-              </select>
-            </h1>
-            <div class="mono">
-              01 &nbsp; / &nbsp; <span id="stance">Planted stance</span>
-            </div>
+        <canvas id="sourceView" aria-label="Source comparison" hidden></canvas>
+      </section>
+      <aside id="panel" aria-label="Studio controls">
+        <div class="transport" role="group" aria-label="Playback and display">
+          <button id="play" title="Pause simulation">
+            <i data-lucide="pause"></i></button
+          ><button id="reset" title="Restart motion">
+            <i data-lucide="rotate-ccw"></i></button
+          ><span id="clock">00:00.0</span>
+          <button
+            id="theme"
+            aria-label="Dark mode"
+            aria-pressed="false"
+            title="Switch light and dark mode"
+          >
+            <i data-lucide="moon"></i><i data-lucide="sun"></i>
+          </button>
+          <button
+            id="present"
+            title="Hide controls (P). Tap the stage or press Esc to return."
+            aria-label="Hide controls"
+            aria-keyshortcuts="p"
+            aria-controls="panel"
+          >
+            <i data-lucide="panel-right-close"></i>
+          </button>
+        </div>
+        <div id="notice" role="status" hidden></div>
+        <details open id="stageTools">
+          <summary>Stage<span id="stance">Planted stance</span></summary>
+          <select
+            id="character"
+            aria-label="Character"
+            title="SOMA Human adds procedural skin and a full facial rig to SOMA. Iris is the MakeHuman comparison."
+          >
+            <option value="soma">SOMA</option>
+            <option value="portrait">SOMA Human · Male</option>
+            <option value="female">SOMA Human · Female</option>
+            <option value="iris">Iris</option>
+          </select>
+          <div class="tools">
             <select
               id="focus"
               aria-label="Camera framing"
@@ -38,11 +66,8 @@
               <option value="upper">Upper body</option>
               <option value="face">Face</option>
               <option value="L">Left hand</option>
-              <option value="R">Right hand</option>
-            </select>
-          </div>
-          <div class="tools">
-            <button title="Show skeleton" id="bones" aria-pressed="false">
+              <option value="R">Right hand</option></select
+            ><button title="Show skeleton" id="bones" aria-pressed="false">
               <i data-lucide="bone"></i></button
             ><button title="Side view" id="side">
               <i data-lucide="axis-3d"></i></button
@@ -50,25 +75,13 @@
               <i data-lucide="scan"></i>
             </button>
           </div>
-        </div>
-        <canvas id="sourceView" aria-label="Source comparison" hidden></canvas>
-        <div id="panes" hidden>
-          <div id="paneLeft"><i>A</i><span>Human · Direct</span></div>
-          <div id="paneRight"><i>B</i><span>Human · Solved</span></div>
-        </div>
-        <div id="notice" hidden></div>
-        <div class="foot">
-          <button id="play" title="Pause simulation">
-            <i data-lucide="pause"></i></button
-          ><button id="reset" title="Restart motion">
-            <i data-lucide="rotate-ccw"></i></button
-          ><span id="clock">00:00.0</span
-          ><span id="hint">Hold and drag a wrist · Orbit on empty space</span>
-        </div>
-      </section>
-      <aside>
-        <article>
-          <h2>Motion source</h2>
+          <div id="panes" hidden>
+            <div id="paneLeft"><i>A</i><span>Human · Direct</span></div>
+            <div id="paneRight"><i>B</i><span>Human · Solved</span></div>
+          </div>
+        </details>
+        <details open id="motionTools">
+          <summary>Motion source</summary>
           <div class="tabs" id="tabs">
             <button class="on" id="demo">
               <i data-lucide="activity"></i>Study</button
@@ -307,9 +320,9 @@
             </div>
           </div>
           <input type="file" id="pick" accept="video/*" hidden />
-        </article>
-        <article id="labPanel" hidden>
-          <h2>Face response</h2>
+        </details>
+        <details open id="labPanel" hidden>
+          <summary>Face response</summary>
           <label
             class="labSelect"
             title="Compare SOMA Human with its direct response, the original SOMA or Iris. Both panes share timing and camera position."
@@ -374,28 +387,27 @@
             </button>
           </div>
           <div id="exportNote" class="labNote"></div>
-        </article>
-        <article>
-          <h2>
-            Controller<span class="actions"
-              ><button
-                id="hold"
-                aria-pressed="false"
-                title="Freeze the source while the puppet responds to controls"
-              >
-                Hold pose</button
-              ><button id="defaults" title="Reset all control groups">
-                Reset
-              </button></span
+        </details>
+        <details open id="controllerTools">
+          <summary>Controller</summary>
+          <span class="actions"
+            ><button
+              id="hold"
+              aria-pressed="false"
+              title="Freeze the source while the puppet responds to controls"
             >
-          </h2>
+              Hold pose</button
+            ><button id="defaults" title="Reset all control groups">
+              Reset
+            </button></span
+          >
           <div class="tabs" id="controlTabs"></div>
           <div id="sliders"></div>
           <div id="feedback"></div>
           <div id="tip" role="tooltip" hidden></div>
-        </article>
-        <article>
-          <h2>Physics<span class="mono">MuJoCo</span></h2>
+        </details>
+        <details open id="physicsTools">
+          <summary>Physics<span class="mono">MuJoCo</span></summary>
           <div class="row">Peak drive<span id="drive">—</span></div>
           <canvas
             id="graph"
@@ -406,7 +418,7 @@
           <div class="row">Self-contacts<span id="contacts">0</span></div>
           <div class="row">Physics target<span id="rate">240 Hz</span></div>
           <div class="row">Display rate<span id="fps">—</span></div>
-        </article>
+        </details>
       </aside>
     </main>
     <dialog id="videoPicker" aria-labelledby="pickerTitle">
