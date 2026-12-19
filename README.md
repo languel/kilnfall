@@ -27,6 +27,8 @@ Click a section heading to fold it independently. Playback and display controls 
 
 Under **Stage**, click the color swatch to change SOMA’s base color or the suit on either SOMA Human. Each character keeps its own color in this browser. The reset arrow next to the hex value restores that character’s original color.
 
+The Stage dropdowns control framing and camera motion. Below them, **X** looks from the side, **Y** from above and **Z** from the front. The next button toggles orthographic (highlighted) and perspective projection.
+
 The studio opens in **Full body** with **Stage → Camera motion → Free**. Choose a framing to compose the shot once, then orbit, pan or zoom. Switching to Free from another mode keeps the current shot. The performer can leave the frame. Use **Reset view** to frame the current subject again.
 
 | Camera motion | Behavior |

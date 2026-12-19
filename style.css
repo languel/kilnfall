@@ -922,7 +922,7 @@ aside > details > summary span {
   text-align: right;
 }
 #character,
-#projection,
+#cameraMotion,
 #focus {
   color: inherit;
   font: inherit;
@@ -985,14 +985,22 @@ aside > details > summary span {
   gap: 6px;
   margin-top: 8px;
 }
-#front,
-#side,
-#projection,
+#cameraMotion,
 #focus {
   flex: 1;
   font-size: 13px;
 }
+.tools.cameraButtons {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+#projection[aria-pressed="true"] path:last-child,
+#projection[aria-pressed="false"] path:first-child {
+  display: none;
+}
 .tools button {
+  width: 100%;
   border: 1px solid var(--line);
 }
 .actions {

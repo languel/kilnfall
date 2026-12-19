@@ -24,7 +24,7 @@ export async function stage(host, rig) {
   orbit.minZoom = 0.64;
   orbit.maxZoom = 16;
   orbit.maxPolarAngle = Math.PI / 2;
-  orbit.minPolarAngle = 0.28;
+  orbit.minPolarAngle = 0; // Allow the overhead view. OrbitControls guards the pole.
   let portrait = false,
     upperBody = false,
     focus = "full";
@@ -656,12 +656,11 @@ export async function stage(host, rig) {
     sourceChanged() {
       if (cameraMode !== "free") reframe();
     },
-    align(side) {
+    align(axis) {
       customAngle = true;
       const distance = cam.position.distanceTo(orbit.target);
-      cam.position
-        .set(side ? distance : 0, 0, side ? 0 : distance)
-        .add(orbit.target);
+      cam.position.copy(orbit.target);
+      cam.position[axis] += distance;
       orbit.update();
     },
     cameraMotion(mode) {

@@ -48,7 +48,7 @@ try {
     await page.click("#" + section + " > summary");
   }
   await expect(page.locator("#focus")).toHaveValue("full");
-  await expect(page.locator("#projection")).toHaveValue("ortho");
+  await expect(page.locator("#projection")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#cameraMotion")).toHaveValue("free");
   for (const framing of ["upper", "face", "L", "R", "auto", "full"]) {
     await page.selectOption("#focus", framing);
@@ -60,7 +60,12 @@ try {
   await page.click("#grid");
   await expect(page.locator("#grid")).toHaveAttribute("aria-pressed", "false");
   await page.click("#front");
-  await page.selectOption("#projection", "persp");
+  await page.click("#top");
+  await page.click("#projection");
+  await expect(page.locator("#projection")).toHaveAttribute("aria-pressed", "false");
+  await page.click("#top");
+  await page.click("#projection");
+  await expect(page.locator("#projection")).toHaveAttribute("aria-pressed", "true");
   await page.click("#side");
   await page.click("#home");
   await page.click("#grid");

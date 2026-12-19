@@ -1277,15 +1277,23 @@ async function run() {
   };
   $("home").onclick = () => view.home();
   $("cameraMotion").onchange = () => view.cameraMotion($("cameraMotion").value);
-  $("front").onclick = () => view.align(false);
-  $("side").onclick = () => view.align(true);
+  $("front").onclick = () => view.align("z");
+  $("side").onclick = () => view.align("x");
+  $("top").onclick = () => view.align("y");
   $("grid").onclick = () => {
     const visible = $("grid").getAttribute("aria-pressed") !== "true";
     $("grid").setAttribute("aria-pressed", visible);
     view.showGrid(visible);
   };
-  $("projection").onchange = () =>
-    view.perspective($("projection").value === "persp");
+  const projection = $("projection");
+  projection.onclick = () => {
+    const perspective = projection.getAttribute("aria-pressed") === "true";
+    view.perspective(perspective);
+    projection.setAttribute("aria-pressed", !perspective);
+    projection.title = perspective
+      ? "Perspective · Switch to orthographic"
+      : "Orthographic · Switch to perspective";
+  };
   $("bones").onclick = () => {
     $("bones").setAttribute(
       "aria-pressed",

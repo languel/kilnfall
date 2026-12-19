@@ -81,33 +81,29 @@
               <option value="R">Right hand</option>
             </select>
             <select
-              id="projection"
-              aria-label="Camera projection"
-              title="Orthographic keeps size constant with depth. Perspective makes nearer objects appear larger."
+              id="cameraMotion"
+              aria-label="Camera motion"
+              title="Free holds your shot. Steady reframes when the subject needs room. Original follows close-ups and keeps wide shots fixed."
             >
-              <option value="ortho">Orthographic</option>
-              <option value="persp">Perspective</option>
-            </select>
-          </div>
-          <label
-            class="labSelect"
-            title="Free keeps the camera where you place it. Steady holds the shot until the subject needs more room. Original follows close-ups continuously and keeps wide shots fixed."
-            >Camera motion
-            <select id="cameraMotion">
               <option value="free" selected>Free</option>
               <option value="steady">Steady</option>
               <option value="original">Original</option>
             </select>
-          </label>
-          <div class="tools">
+          </div>
+          <div class="tools cameraButtons">
+            <button id="side" aria-label="X · Side view" title="Side view (+X)">X</button>
+            <button id="top" aria-label="Y · Top view" title="Top view (+Y)">Y</button>
+            <button id="front" aria-label="Z · Front view" title="Front view (+Z)">Z</button>
             <button
-              id="front"
-              title="Look straight at the stage from the front"
+              id="projection"
+              aria-label="Orthographic projection"
+              aria-pressed="true"
+              title="Orthographic · Switch to perspective"
             >
-              Front
-            </button>
-            <button id="side" title="Look at the stage from the side">
-              Side
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+                <path d="M12 2 21 7v10l-9 5-9-5V7z M3 7l9 5 9-5M12 12v10"/>
+                <path d="M2 3l12 3 8 4v6l-8 2-12 3z M2 3l8 6 12 1M10 9v10M3 12h18"/>
+              </svg>
             </button>
             <button
               id="grid"
