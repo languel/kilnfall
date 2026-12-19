@@ -27,11 +27,19 @@ Click a section heading to fold it independently. Playback and display controls 
 
 Under **Stage**, click the color swatch to change SOMA’s base color or the suit on either SOMA Human. Each character keeps its own color in this browser. The reset arrow next to the hex value restores that character’s original color.
 
-**Stage → Camera motion** defaults to **Steady**. It leaves room for gestures and follows larger movements in all framings. **Original** brings back continuous close-up tracking and the fixed wide camera. This setting changes framing only and leaves recorded motion untouched.
+The studio opens in **Full body** with **Stage → Camera motion → Free**. Choose a framing to compose the shot once, then orbit, pan or zoom. Switching to Free from another mode keeps the current shot. The performer can leave the frame. Use **Reset view** to frame the current subject again.
+
+| Camera motion | Behavior |
+| --- | --- |
+| **Free** (default) | Holds your camera through playback and source changes. |
+| **Steady** | Gives gestures room and follows larger movements in all framings. |
+| **Original** | Tracks close-ups continuously and keeps the wide camera fixed. |
+
+Camera motion leaves recorded poses untouched.
 
 ## First session
 
-1. Try **Reach**, **Guard**, **Squat** and **Rest**. Drag near either wrist for a temporary frontal arm override. Release to follow the source again. Drag empty space to orbit, right-drag to pan and scroll to zoom. Under **Stage**, switch between **Orthographic** and **Perspective**, align the camera with **Front** or **Side**, toggle the floor grid or skeleton, or reset the view. **Full body** is the default. **Face** holds a steady close-up through small gestures and eases the camera across when the performer approaches the edge. The viewing angle stays fixed.
+1. Try **Reach**, **Guard**, **Squat** and **Rest**. Drag near either wrist for a temporary frontal arm override. Release to follow the source again. Drag empty space to orbit, right-drag to pan and scroll to zoom. Under **Stage**, switch between **Orthographic** and **Perspective**, align the camera with **Front** or **Side**, toggle the floor grid or skeleton, or reset the view. **Full body** is the default. For a moving close-up, choose **Face** and **Steady**.
 2. Pick **Track sample footage** to drive the puppet with the four-second sample. **Video** accepts another local file. The moving line overlay in the small preview shows the detected pose.
 3. Pick **Camera** to request video only. The browser requests 1080p at 30 fps and displays the actual resolution received. Stand facing the lens with both shoulders and hips visible. Keep both hips, knees and ankles visible for separate leg tracking. The stage label shows how many legs are visible. Mirror swaps anatomical sides and flips the preview. **Stop input** stops the camera and returns to the study. Pausing the simulation alone leaves the camera connected. Video frames stay in the browser.
 4. Lower smoothing to reduce lag. Lower damping to see overshoot. Increase strength for tighter following. The graph shows the largest absolute commanded joint torque as a fraction of that drive's cap. Self-contacts counts MuJoCo contact points. The tracking time measures frame submission to worker response, excluding sensor, smoothing, dynamics and display latency.
@@ -94,7 +102,7 @@ With the dev server running, use `TEST_VIDEO=/path/to/face.mp4 CSV_FILE=/tmp/Kil
 
 ## Calls and cropped cameras
 
-With **Auto view** selected, Camera and Video switch to a portrait view when the hips stay outside the frame or lose confidence. With Steady selected, the camera leaves room for small movements and follows the head or upper torso when it approaches the edge of the shot. Head rotation is shared across the cervical joints. Visible joints keep moving. If the wrist disappears, the solver holds the last reliable hand shape and elbow bend. When the whole arm disappears it retains the last arm target. A sustained full-body view restores travel. Restart to set a new center.
+With **Auto view** and either **Steady** or **Original** selected, Camera and Video switch to a portrait view when the hips stay outside the frame or lose confidence. With Steady selected, the camera leaves room for small movements and follows the head or upper torso when it approaches the edge of the shot. Head rotation is shared across the cervical joints. Visible joints keep moving. If the wrist disappears, the solver holds the last reliable hand shape and elbow bend. When the whole arm disappears it retains the last arm target. A sustained full-body view restores travel. Restart to set a new center.
 
 **Portrait anchor** starts in **Outline** mode. It searches for paired contrast edges below the jaw, marked in gold in the source preview. The percentage reports how consistently the detected edges agree on a center. A dead zone rejects small shifts. Sustained movement can lean the torso by up to seven degrees. If both edges are hard to see, the torso holds its last position. A patterned background, collar, occlusion or camera pan can fool this estimate. **Fixed torso** suppresses torso motion entirely. **Follow** restores the original eye-following camera and pose-based lean. In Puppet studio, full-body tracking resumes when the hips return.
 

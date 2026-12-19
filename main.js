@@ -1268,8 +1268,7 @@ async function run() {
     syncTools();
   };
   $("home").onclick = () => view.home();
-  $("cameraMotion").onchange = () =>
-    view.steadyCamera($("cameraMotion").value === "steady");
+  $("cameraMotion").onchange = () => view.cameraMotion($("cameraMotion").value);
   $("front").onclick = () => view.align(false);
   $("side").onclick = () => view.align(true);
   $("grid").onclick = () => {
@@ -1412,7 +1411,7 @@ async function run() {
     if (!paused) {
       if (rig.tracking !== (mode !== "demo")) {
         rig.setTracking(mode !== "demo");
-        view.reframe();
+        view.sourceChanged();
         view.feet.reset();
         pose = { ...rest };
       }

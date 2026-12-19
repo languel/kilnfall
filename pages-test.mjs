@@ -49,11 +49,12 @@ try {
   }
   await expect(page.locator("#focus")).toHaveValue("full");
   await expect(page.locator("#projection")).toHaveValue("ortho");
-  await expect(page.locator("#cameraMotion")).toHaveValue("steady");
+  await expect(page.locator("#cameraMotion")).toHaveValue("free");
   for (const framing of ["upper", "face", "L", "R", "auto", "full"]) {
     await page.selectOption("#focus", framing);
     await page.selectOption("#cameraMotion", "original");
     await page.selectOption("#cameraMotion", "steady");
+    await page.selectOption("#cameraMotion", "free");
     await expect(page.locator("#focus")).toHaveValue(framing);
   }
   await page.click("#grid");

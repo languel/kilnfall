@@ -29,21 +29,24 @@ export async function stage(host, rig) {
     focus = "full";
   const followsTarget = () => focus !== "auto" && focus !== "full";
   const shot = cameraFraming();
-  let steady = true,
+  let cameraMode = "free",
+    frameOnce = false,
     customAngle = false;
   orbit.addEventListener("start", () => {
     customAngle = true;
   });
   function home() {
     shot.reset();
+    frameOnce = cameraMode === "free" && followsTarget();
     customAngle = false;
     if (followsTarget()) {
       const x = focus === "L" ? 1 : focus === "R" ? -1 : 0;
       orbit.target.set(0, 1, 0);
       cam.position.set(x * 3, 1, 5);
-      const zoom = steady
-        ? { L: 6.5, R: 6.5, upper: 2.1, face: 5 }
-        : { L: 8, R: 8, upper: 2.35, face: 6 };
+      const zoom =
+        cameraMode !== "original"
+          ? { L: 6.5, R: 6.5, upper: 2.1, face: 5 }
+          : { L: 8, R: 8, upper: 2.35, face: 6 };
       cam.zoom = zoom[focus];
       cam.updateProjectionMatrix();
       orbit.update();
@@ -326,7 +329,7 @@ export async function stage(host, rig) {
     if (portrait !== motion.portrait) {
       portrait = motion.portrait;
       upperBody = motion.upperBody;
-      if (focus === "auto") reframe();
+      if (focus === "auto" && cameraMode !== "free") reframe();
     }
     const lab = motion.lab;
     const split = lab && lab.mode !== "single" && lab.mode !== "studio";
@@ -464,7 +467,9 @@ export async function stage(host, rig) {
       h = host.clientHeight,
       half = Math.floor(w / 2);
     const paneScale = Math.min(1, (half / h) * 1.55);
-    if (steady || followsTarget()) {
+    const steady = cameraMode !== "original";
+    if (frameOnce || (cameraMode !== "free" && (steady || followsTarget()))) {
+      frameOnce = false;
       const framing =
         focus === "auto"
           ? !portrait
@@ -630,7 +635,9 @@ export async function stage(host, rig) {
   return {
     handContact: pairSolver(bind),
     home,
-    reframe,
+    sourceChanged() {
+      if (cameraMode !== "free") reframe();
+    },
     align(side) {
       customAngle = true;
       const distance = cam.position.distanceTo(orbit.target);
@@ -639,9 +646,9 @@ export async function stage(host, rig) {
         .add(orbit.target);
       orbit.update();
     },
-    steadyCamera(enabled) {
-      steady = enabled;
-      reframe();
+    cameraMotion(mode) {
+      cameraMode = mode;
+      if (mode !== "free") reframe();
     },
     showGrid(visible) {
       grid.visible = ring.visible = visible;

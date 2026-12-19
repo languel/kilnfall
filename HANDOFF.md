@@ -14,15 +14,15 @@ MediaPipe is the browser default. For GNM Edge, follow the [Python setup](README
 
 - One studio handles body, hands and face. Stage contains character, color, framing, projection, orientation, grid, skeleton and camera motion. Full body and Orthographic are the defaults. Face framing exposes Face response and export. Select a SOMA Human for the comparison panes. Old `?lab=face` bookmarks still open.
 - Press **P** to hide the panel. Press **Esc** or tap to restore it. Playback continues during presentation. The browser stores the theme and each SOMA character's color separately.
-- **Steady** is the default across all six framings. It leaves room for gestures, then eases toward the performer. **Original** restores the earlier zoom levels, continuous tracking in close-ups and fixed wide camera. Auto view can change framing with the crop in either mode.
+- **Free** starts in Full body and holds the current camera. Explicitly choosing a close-up or resetting the view composes it once. Automatic source and crop changes leave the camera alone. **Steady** is optional across all six framings. It leaves room for gestures, then eases toward the performer. **Original** restores the earlier zoom levels, continuous tracking in close-ups and fixed wide camera. Auto view can change framing with the crop in either mode.
 - Keep camera composition separate from performance solving. [view.js](view.js) selects a subject and calculates each pane's visible dimensions. [camera-framing.js](camera-framing.js) measures displacement along the camera axes. The inner and outer thresholds prevent repeated starts and stops. The outer limit can move the camera immediately on a cut. The margins approximate the subject's size, so extreme manual zoom can still crop it.
 
 ## Regression checks
 
 | Case | What to check |
 | --- | --- |
-| [Reach in Face view](https://languel.github.io/kilnfall/?character=portrait&focus=face) | Let one cycle play and switch Camera motion between Steady and Original. The lean should remain visible in Steady. Check Side, Perspective and the two-pane comparison too. |
-| [Betsy Ross](https://languel.github.io/kilnfall/?clip=betsy-ross-dance-1903&character=portrait&focus=full) | Watch jumps, landing, travel and framing, then try Face. Compare with [Ella Lola](https://languel.github.io/kilnfall/?clip=ella-lola-1898) for turns. |
+| [Reach in Face view](https://languel.github.io/kilnfall/?character=portrait&focus=face) | Let one cycle play and switch Camera motion between Free, Steady and Original. The lean should remain visible in Steady. Check Side, Perspective and the two-pane comparison too. |
+| [Betsy Ross](https://languel.github.io/kilnfall/?clip=betsy-ross-dance-1903&character=portrait&focus=full) | Watch jumps, landing, travel and framing, then try Face with Steady. Compare with [Ella Lola](https://languel.github.io/kilnfall/?clip=ella-lola-1898) for turns. |
 | [ASL near the face](https://languel.github.io/kilnfall/?clip=asl-flat-palm&character=portrait&focus=upper&at=1.7) | Check chin contact, then scrub to 5.2 s for the high reach. Check both hand views at quarter speed. The ASL studies are bundled separately from Médiathèque. |
 | [Maria’s wink](https://languel.github.io/kilnfall/?clip=wink&character=portrait&focus=face) | Compare the source and solved face through the wink and title cut. Distinguish idle motion on lost tracking from camera movement. |
 
