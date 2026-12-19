@@ -4,7 +4,14 @@ import {
   handClearance,
 } from "./hand-constraints.js";
 import assert from "node:assert/strict";
-import { Quaternion, Vector3 as V } from "three";
+import { shoulderDrive, shoulderShapes } from "./shoulder-shapes.js";
+import { faceShapes } from "./face.js";
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Quaternion,
+  Vector3 as V,
+} from "three";
 import { footSolver } from "./feet.js";
 import { settings } from "./controls.js";
 import { assignHands, curls, handRig } from "./hands.js";
@@ -490,4 +497,66 @@ import { faceContact } from "./face-contact.js";
   close(p.Rlift, rest.Rlift);
   assert.ok(p.Lcurl <= 145 && p.Llift <= 74);
   console.log("Temple reach, mirror, stale hand and contact opt-out passed");
+}
+
+// Build the corrective against the shipping SOMA mesh, including its
+// existing face targets, and check locality and independence of each side.
+{
+  const geometry = new BufferGeometry();
+  const raw = readFileSync("public/soma_body.bin");
+  for (const [name, { type, offset, length }] of Object.entries(
+    metadata.layout,
+  )) {
+    const ArrayType = {
+      float32: Float32Array,
+      uint16: Uint16Array,
+      uint32: Uint32Array,
+    }[type];
+    const data = new ArrayType(raw.buffer, raw.byteOffset + offset, length);
+    if (name === "index") geometry.setIndex(new BufferAttribute(data, 1));
+    else
+      geometry.setAttribute(
+        name,
+        new BufferAttribute(data, name === "position" ? 3 : 4),
+      );
+  }
+  geometry.computeVertexNormals();
+  faceShapes(geometry);
+  const { position } = geometry.attributes;
+  const restPoints = position.array.slice();
+  const faceCount = geometry.morphAttributes.position.length;
+  shoulderShapes(geometry);
+  assert.deepEqual(position.array, restPoints);
+  assert.equal(geometry.morphAttributes.normal.length, faceCount + 2);
+  const torso = { q: new Quaternion().setFromAxisAngle(new V(1, 0, 0), 0.6) };
+  for (const [side, sign] of [
+    ["L", 1],
+    ["R", -1],
+  ]) {
+    const delta = geometry.morphAttributes.position.find(
+      (a) => a.name === "deltoid" + side,
+    );
+    let peak = 0;
+    for (let i = 0; i < delta.count; i++) {
+      if (!delta.getY(i)) continue;
+      assert.ok(position.getX(i) * sign > 0.095 && position.getY(i) > 1.35);
+      peak = Math.max(peak, delta.getY(i));
+    }
+    assert.ok(peak > 0.01 && peak < 0.03);
+    function drive(degrees, gain = 1) {
+      const q = torso.q
+        .clone()
+        .multiply(
+          new Quaternion().setFromAxisAngle(new V(0, 0, sign), degrees * rad),
+        );
+      return shoulderDrive({ torso, [side + "arm"]: { q } }, side, gain);
+    }
+    close(drive(20), 0);
+    close(drive(104), 1);
+    close(drive(104, 0), 0);
+    close(drive(160), 0);
+  }
+  console.log(
+    "SOMA shoulder shapes, lateral reach, independent sides and rest pose passed",
+  );
 }

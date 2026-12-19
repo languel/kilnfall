@@ -1,3 +1,4 @@
+import { shoulderShapes, shoulderDrive } from "./shoulder-shapes.js";
 import { cameraFraming } from "./camera-framing.js";
 import { pairSolver } from "./hand-pair.js";
 import { handClearance } from "./hand-constraints.js";
@@ -166,6 +167,7 @@ export async function stage(host, rig) {
   }
   geom.computeVertexNormals();
   const expressions = faceShapes(geom);
+  shoulderShapes(geom);
   const mesh = new T.SkinnedMesh(
     geom,
     new T.MeshStandardMaterial({
@@ -450,6 +452,15 @@ export async function stage(host, rig) {
     });
     clearHands(bones, points, frame, settings.separation / 100);
     const portraitOn = human?.mesh.visible;
+    for (const side of sides) {
+      const weight = shoulderDrive(frame, side, settings.deltoid / 100);
+      const key = "deltoid" + side;
+      mesh.morphTargetInfluences[mesh.morphTargetDictionary[key]] = weight;
+      if (portraitOn)
+        human.mesh.morphTargetInfluences[
+          human.mesh.morphTargetDictionary[key]
+        ] = weight;
+    }
     const compareIris = portraitOn && lab?.mode === "iris" && iris;
     if (iris?.scene.visible || compareIris)
       iris.draw(bones, points, pose, settings);

@@ -28,6 +28,7 @@ const vertex =
   `
 #include <common>
 #include <skinning_pars_vertex>
+#include <morphtarget_pars_vertex>
 #ifdef USE_SKINNING
  attribute vec3 neutral;
  attribute float ao;
@@ -36,10 +37,12 @@ const vertex =
 #endif
 void main(){
  #include <beginnormal_vertex>
+ #include <morphnormal_vertex>
  #include <skinbase_vertex>
  #include <skinnormal_vertex>
  #include <defaultnormal_vertex>
  #include <begin_vertex>
+ #include <morphtarget_vertex>
  #include <skinning_vertex>
  #include <project_vertex>
  N=transformedNormal;

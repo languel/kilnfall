@@ -217,6 +217,15 @@ const groups = {
   ],
   Shoulders: [
     [
+      "deltoid",
+      "Shoulder contour",
+      0,
+      125,
+      100,
+      "%",
+      "Restores volume over the shoulder as the arm lifts on SOMA and SOMA Human. Set to zero to see the original surface. Joint motion stays the same.",
+    ],
+    [
       "reach",
       "Arm elevation",
       95,

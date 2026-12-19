@@ -32,7 +32,7 @@ MediaPipe is the browser default. For GNM Edge, follow the [Python setup](README
 - [rig.js](rig.js) drives MuJoCo. [travel.js](travel.js), [support.js](support.js) and [feet.js](feet.js) handle travel, support and visual foot placement. Monocular depth and foot contacts remain estimates.
 - [hand-constraints.js](hand-constraints.js), [hand-pair.js](hand-pair.js) and [face-contact.js](face-contact.js) handle anatomy and contact. Check close reaches and crossing wrists after changing priorities.
 - [face-lab.js](face-lab.js) still owns face session and comparison logic. [face-solve.js](face-solve.js) handles expression solving. [portrait-material.js](portrait-material.js) shades the human suit through a separate color uniform.
-- **Deferred** — the raised-arm silhouette can kink around the shoulder. The joint locations agree closely with the SOMA bind pose. Skinning remains a hypothesis. Revisit corrective shapes when the models stabilize.
+- [shoulder-shapes.js](shoulder-shapes.js) builds two relative deltoid targets and normal offsets for SOMA and both human presets. Arm elevation and lateral direction in torso space drive them after physics. Compare 0% and 100% under Controller → Shoulders on a paused Reach with a light suit. The shoulder can still crease near overhead. Recheck both sides if the topology, bind pose or proportions change.
 
 ## Verify and publish
 

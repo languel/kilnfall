@@ -1,3 +1,4 @@
+import { shoulderShapes } from "./shoulder-shapes.js";
 import { tailor, fitBody } from "./human-shape.js";
 import { groom } from "./groom.js";
 import * as T from "three";
@@ -401,6 +402,7 @@ export async function createPortrait(source, bind, female) {
       : new T.Color(0.019, 0.026, 0.034),
   };
   skin.uniforms.feminine.value = female ? 1 : 0;
+  shoulderShapes(g);
   const mesh = new T.SkinnedMesh(g, skin);
   mesh.bind(source.skeleton, new T.Matrix4());
   mesh.frustumCulled = false;
