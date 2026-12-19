@@ -237,3 +237,11 @@ assert.deepEqual(
   ),
   [low, high],
 );
+
+const edge = structuredClone(data);
+edge.hands = [];
+edge.image[15].visibility = edge.pose[15].visibility = 1;
+edge.image[13].x = 1.003;
+assert.ok(solveInput(edge, false, rest, [], false).confidence.Llift > 0.8);
+edge.image[13].x = 1.09;
+assert.equal(solveInput(edge, false, rest, [], false).confidence.Llift, 0);

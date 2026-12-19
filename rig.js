@@ -125,6 +125,27 @@ function build() {
  <equality>${sides.map((s) => `<connect body1="${s}ankle" anchor="0 0 0" solref=".009 1" solimp=".99 .999 .001"/>`).join("")}</equality></mujoco>`;
   return { xml, joints, bodies };
 }
+export function armTarget(
+  cmd,
+  p,
+  s,
+  { reach = 160, shrug = 17, guard = 85 } = {},
+) {
+  const elevation = clamp(p[s + "lift"], 2, reach);
+  const up = clamp((elevation - 42) / 115, 0, 1);
+  const assist = (guard / 100) * clamp((elevation - 72) / 80, 0, 1);
+  const sweep = p[s + "sweep"];
+  // Collarbone lift is about the chest Z axis. It contributes less to
+  // total elevation when the upper arm is pointed forward.
+  const raise = shrug * up * up * (3 - 2 * up);
+  cmd[s + "raise"] = raise;
+  cmd[s + "sweep"] = sweep + (clamp(sweep, 8, 64) - sweep) * assist;
+  cmd[s + "lift"] = Math.min(
+    158 - 25 * assist,
+    elevation - raise * Math.max(0, Math.cos(cmd[s + "sweep"] * rad)),
+  );
+  cmd[s + "roll"] = clamp(p[s + "roll"], -92 + 69 * assist, 86 - 28 * assist);
+}
 export function puppet(mj) {
   const { xml, joints, bodies } = build();
   const model = mj.MjModel.from_xml_string(xml),
@@ -137,28 +158,10 @@ export function puppet(mj) {
     tracking = active;
     reset();
   }
-  function target(p, { reach = 160, shrug = 17, guard = 85 } = {}) {
+  function target(p, settings) {
     const cmd = { ...p };
     for (const s of sides) {
-      const elevation = clamp(p[s + "lift"], 2, reach);
-      const up = clamp((elevation - 42) / 115, 0, 1);
-      const assist = (guard / 100) * clamp((elevation - 72) / 80, 0, 1);
-      const sweep = p[s + "sweep"];
-      // Collarbone lift is about the chest Z axis. It contributes less to
-      // total elevation when the upper arm is pointed forward.
-      const raise = shrug * up * up * (3 - 2 * up);
-      cmd[s + "raise"] = raise;
-      cmd[s + "sweep"] = sweep + (clamp(sweep, 8, 64) - sweep) * assist;
-      cmd[s + "lift"] = Math.min(
-        158 - 25 * assist,
-        elevation - raise * Math.max(0, Math.cos(cmd[s + "sweep"] * rad)),
-      );
-      cmd[s + "roll"] = clamp(
-        p[s + "roll"],
-        -92 + 69 * assist,
-        86 - 28 * assist,
-      );
-
+      armTarget(cmd, p, s, settings);
       if (!tracking) {
         cmd[s + "hip"] = p.squat * 0.67;
         cmd[s + "knee"] = p.squat;

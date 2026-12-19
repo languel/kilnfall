@@ -150,8 +150,17 @@ const groups = {
       "Separates open fingers. Spread decreases automatically as fingers close.",
     ],
     [
+      "pairing",
+      "Fingertip contact",
+      0,
+      100,
+      100,
+      "%",
+      "Guide both arms when tracked fingertips meet in the image. Lower if separate hands overlap from the camera’s viewpoint.",
+    ],
+    [
       "separation",
-      "Finger contact",
+      "Finger separation",
       0,
       100,
       100,

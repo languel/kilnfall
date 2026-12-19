@@ -1,3 +1,4 @@
+import { nearTips } from "./hand-pair.js";
 import { handStudies } from "./asl.js";
 import { base, loadCatalog, videoPicker } from "./library.js";
 import { labSession } from "./face-lab.js";
@@ -156,6 +157,7 @@ let revision = 0,
   startFile = false,
   lastOverlay = null;
 const anchor = portraitAnchor();
+let fitHands;
 const idle = idleMotion();
 const supportedPortrait = () =>
   mode !== "demo" &&
@@ -740,6 +742,7 @@ function processFrame(data, display = true) {
           $("portraitMode").value,
         ) ?? "Following pose";
     }
+    fitHands(solved.p, settings, nearTips(solved, data.aspect, data.height));
     tracked = solved.p;
     idle.observe(tracked, confidence, !!data.face, data);
     lastGood = data.time;
@@ -1043,6 +1046,7 @@ window.addEventListener("pagehide", stop);
 async function run() {
   const rig = puppet(await load({ locateFile: () => wasm }));
   const view = await stage($("canvas"), rig);
+  fitHands = view.fitHands;
   previewFrame = () => {
     pose = { ...tracked };
     rig.reset(pose, settings);

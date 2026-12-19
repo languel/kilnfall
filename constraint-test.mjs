@@ -339,3 +339,57 @@ import { supportTracker } from "./support.js";
 console.log(
   "Foot release, airborne clearance, landing and lock conflicts passed",
 );
+
+import { nearTips, pairSolver } from "./hand-pair.js";
+{
+  const pose = {
+    ...rest,
+    Llift: 79.2,
+    Lsweep: 54.83,
+    Lroll: 28.21,
+    Lcurl: 116.38,
+    Rlift: 47.8,
+    Rsweep: 30.73,
+    Rroll: 6.52,
+    Rcurl: 110.58,
+    Lfinger0Trust: 1,
+    Rfinger0Trust: 1,
+  };
+  const sample = {
+    p: pose,
+    states: ["21 points", "21 points"],
+    confidence: { Llift: 1, Rlift: 1, Lcurl: 1, Rcurl: 1 },
+    matched: [0.3, 0.7].map((x) => ({
+      quality: 1,
+      size: 70,
+      points: Array.from({ length: 21 }, (_, i) => ({
+        x: i === 4 ? 0.5 : x,
+        y: 0.5,
+      })),
+    })),
+  };
+  const pair = nearTips(sample, 1, 1080);
+  assert.deepEqual(pair, { digits: [0, 0], weight: 1 });
+  sample.states[0] = "held";
+  assert.equal(nearTips(sample, 1, 1080), undefined);
+  sample.states[0] = "21 points";
+  sample.matched[0].points[4].x = 0.3;
+  assert.equal(nearTips(sample, 1, 1080), undefined);
+  const solver = pairSolver(bind);
+  const gap = (p) =>
+    solver
+      .endpoint(p, settings, 0, 0)
+      .tip.distanceTo(solver.endpoint(p, settings, 1, 0).tip);
+  const fitted = { ...pose };
+  solver.fit(fitted, { ...settings, pairing: 0 }, pair);
+  assert.deepEqual(fitted, pose);
+  solver.fit(fitted, settings, pair);
+  console.log("Thumb spacing", gap(pose), gap(fitted));
+  assert.ok(gap(fitted) < gap(pose) * 0.5);
+  for (const key of Object.keys(pose))
+    if (fitted[key] !== pose[key])
+      assert.ok(Math.abs(fitted[key] - pose[key]) <= 15.00001);
+  const distant = { ...rest };
+  solver.fit(distant, settings, pair);
+  assert.deepEqual(distant, rest);
+}

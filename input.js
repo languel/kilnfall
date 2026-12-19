@@ -33,6 +33,26 @@ export function solveInput(
   const w = pose?.map((v, i) => {
     const a = image[i];
     const inside = a.x >= 0 && a.x <= 1 && a.y >= 0 && a.y <= 1;
+    // A visible elbow's centre can graze the frame while both endpoints
+    // remain well measured. Fade that narrow margin instead of dropping the arm.
+    if (
+      !inside &&
+      (i === 13 || i === 14) &&
+      a.visibility > 0.85 &&
+      v.visibility > 0.85 &&
+      [image[i - 2], image[i + 2]].every(
+        (j) =>
+          j.visibility > 0.75 && j.x >= 0 && j.x <= 1 && j.y >= 0 && j.y <= 1,
+      )
+    ) {
+      const outside = Math.max(-a.x, a.x - 1, -a.y, a.y - 1);
+      return {
+        ...v,
+        visibility:
+          Math.min(a.visibility, v.visibility) *
+          Math.max(0, 1 - outside / 0.06),
+      };
+    }
     return {
       ...v,
       visibility: inside ? Math.min(v.visibility, a.visibility) : 0,
@@ -187,7 +207,15 @@ export function solveInput(
         p[side + joint] = rest[side + joint];
     p.squat = p.pelvisYaw = 0;
   }
-  const states = handTargets(p, w, found, mirror, history, poseOnly);
+  const states = handTargets(
+    p,
+    w,
+    found,
+    mirror,
+    history,
+    poseOnly,
+    data.aspect,
+  );
   const eyes = face?.points?.slice(1, 3);
   const pixels = eyes
     ? Math.hypot((eyes[0].x - eyes[1].x) * data.aspect, eyes[0].y - eyes[1].y) *
@@ -238,6 +266,7 @@ export function solveInput(
     stats,
     states,
     quality,
+    matched: mirror ? [found[1], found[0]] : found,
     acquiringLegs: !hips && legs === 2,
     portrait: !hips,
     travel: hips && shoulders,

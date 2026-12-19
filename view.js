@@ -1,3 +1,4 @@
+import { pairSolver } from "./hand-pair.js";
 import { handClearance } from "./hand-constraints.js";
 import { faceShapes, jawBone } from "./face.js";
 import { trailColors } from "./travel.js";
@@ -536,6 +537,7 @@ export async function stage(host, rig) {
     });
   }
   return {
+    fitHands: pairSolver(bind).fit,
     home,
     draw,
     overlay,

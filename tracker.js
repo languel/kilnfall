@@ -202,6 +202,7 @@ async function cropHands(img, pose, existing) {
     const points = result.landmarks[0]?.map((p) => ({
       x: (x + size * p.x) / w,
       y: (y + size * p.y) / h,
+      z: (size * p.z) / w,
     }));
     if (!points || distance(points[0], wrist) > size * 0.4) continue;
     const hand = describe(result, 0, points, img);

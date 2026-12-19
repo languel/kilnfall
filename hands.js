@@ -65,7 +65,15 @@ const handKeys = [
   "acrossz",
   "confidence",
 ];
-export function handTargets(p, w, found, mirror, history, poseOnly = false) {
+export function handTargets(
+  p,
+  w,
+  found,
+  mirror,
+  history,
+  poseOnly = false,
+  aspect = 1,
+) {
   // Store wrist axes in the performer's frame. During occlusion the
   // cached palm should turn with the pelvis, even across a full spin.
   const localYaw = (mirror ? 1 : -1) * p.pelvisYaw * rad;
@@ -81,6 +89,21 @@ export function handTargets(p, w, found, mirror, history, poseOnly = false) {
     if (hand && !poseOnly && hand.quality >= 0.26) {
       const h = hand.world.map((v) => vec(v, false));
       const angles = measureDigits(h, i ? -1 : 1, hand.points);
+      // Normalized landmarks retain sharply folded fingers that the
+      // metric hand regressor sometimes straightens. Its z uses image width.
+      if (hand.points.every((v) => Number.isFinite(v.z)) && hand.size > 22) {
+        const image = hand.points.map((v) => new V(v.x, -v.y / aspect, -v.z));
+        const observed = measureDigits(image, i ? -1 : 1, hand.points);
+        for (const [k, a] of angles.entries()) {
+          const b = observed[k];
+          if (!a || !b || b.Trust < 0.9) continue;
+          const strength = ratio((hand.size - 22) / 38) * hand.quality;
+          for (const key of ["Middle", "Tip", "Base", "Spread"]) {
+            const weight = key === "Base" || key === "Spread" ? 0.36 : 0.76;
+            a[key] += (b[key] - a[key]) * weight * strength;
+          }
+        }
+      }
       const usable = angles.filter((a) => a && a.Trust >= 0.55).length;
       if (usable >= 2) {
         const strength = ratio((hand.quality - 0.24) / 0.64);

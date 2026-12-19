@@ -1,0 +1,175 @@
+import { Vector3 as V, Quaternion as Q } from "three";
+import { armTarget, clamp, rad, sides } from "./rig.js";
+import { handRig } from "./hands.js";
+
+const X = new V(1, 0, 0),
+  Y = new V(0, 1, 0),
+  Z = new V(0, 0, 1);
+const turn = (axis, degrees) => new Q().setFromAxisAngle(axis, degrees * rad);
+const tips = [4, 8, 12, 16, 20];
+
+// Use a palm-relative distance. Never pair held hands or extrapolated tips.
+export function nearTips(solved, aspect, height) {
+  const hands = solved.matched;
+  if (
+    !hands?.[0] ||
+    !hands[1] ||
+    !solved.states.every((s) => s === "21 points") ||
+    !sides.every(
+      (s) =>
+        solved.confidence[s + "curl"] > 0.46 &&
+        solved.confidence[s + "lift"] > 0.46,
+    )
+  )
+    return;
+  const size = Math.min(...hands.map((h) => h.size));
+  if (
+    !(size > 32) ||
+    hands.some((h) => h.quality < 0.65 || h.size > size * 1.85)
+  )
+    return;
+  const valid = (v) => v.x > 0 && v.y > 0 && v.x < 1 && v.y < 1;
+  let best = 0.62,
+    pair;
+  for (const i of tips)
+    for (const j of tips) {
+      const a = hands[0].points[i],
+        b = hands[1].points[j];
+      if (!valid(a) || !valid(b)) continue;
+      if (
+        ![i, j].every(
+          (id, k) =>
+            solved.p[sides[k] + "finger" + (id / 4 - 1) + "Trust"] > 0.7,
+        )
+      )
+        continue;
+      const distance =
+        (Math.hypot((a.x - b.x) * aspect, a.y - b.y) * height) / size;
+      if (distance < best) {
+        best = distance;
+        pair = {
+          digits: [i / 4 - 1, j / 4 - 1],
+          weight: clamp((0.62 - distance) / 0.33, 0, 1),
+        };
+      }
+    }
+  return pair;
+}
+
+// Predict each fingertip in pelvis space using the same guarded shoulder
+// commands and hand rotations as the renderer. No bones are translated.
+export function pairSolver(bind) {
+  const hands = handRig(bind);
+  const fixes = [14, 42].map((i) =>
+    new Q().setFromUnitVectors(
+      bind[i]
+        .clone()
+        .sub(bind[i - 1])
+        .normalize(),
+      new V(0, -1, 0),
+    ),
+  );
+  function endpoint(p, c, j, digit) {
+    const s = sides[j],
+      sign = j ? -1 : 1,
+      wrist = j ? 42 : 14;
+    const cmd = {};
+    armTarget(cmd, p, s, c);
+    const torso = turn(Y, p.turn)
+      .multiply(turn(Z, p.lean))
+      .multiply(turn(X, p.bend));
+    const clav = torso.clone().multiply(turn(Z, sign * cmd[s + "raise"]));
+    const shoulder = new V(0.145 * sign, -0.027, -0.055)
+      .applyQuaternion(clav)
+      .add(new V(0.016 * sign, 0.379, 0.042).applyQuaternion(torso));
+    const sweep = clav.clone().multiply(turn(Y, -sign * cmd[s + "sweep"]));
+    const arm = sweep
+      .clone()
+      .multiply(turn(Z, sign * cmd[s + "lift"]))
+      .multiply(turn(Y, sign * cmd[s + "roll"]));
+    const elbow = new V(0, -0.289, 0).applyQuaternion(arm).add(shoulder);
+    const fore = arm.clone().multiply(turn(X, -clamp(p[s + "curl"], 1, 145)));
+    const point = new V(0, -bind[wrist].distanceTo(bind[wrist - 1]), 0)
+      .applyQuaternion(fore)
+      .add(elbow);
+    const q = fore.multiply(fixes[j]);
+    let parent = {
+      quaternion: q,
+      position: point.sub(bind[wrist].clone().applyQuaternion(q)),
+    };
+    const first = wrist + 1 + 5 * digit;
+    for (const i of [wrist, first, first + 1, first + 2]) {
+      const b = { quaternion: parent.quaternion.clone(), position: new V() };
+      hands(i, b, parent, p, c);
+      parent = b;
+    }
+    const tip = bind[first + 3]
+      .clone()
+      .applyQuaternion(parent.quaternion)
+      .add(parent.position);
+    const axes = [
+      [
+        s + "sweep",
+        Y.clone().applyQuaternion(clav).multiplyScalar(-sign),
+        shoulder,
+      ],
+      [
+        s + "lift",
+        Z.clone().applyQuaternion(sweep).multiplyScalar(sign),
+        shoulder,
+      ],
+      [
+        s + "roll",
+        Y.clone().applyQuaternion(arm).multiplyScalar(sign),
+        shoulder,
+      ],
+      [s + "curl", X.clone().applyQuaternion(arm).negate(), elbow],
+    ];
+    return { tip, axes };
+  }
+  function fit(start, c, pair) {
+    if (!pair || !c.pairing) return;
+    const p = { ...start };
+    let weight = (pair.weight * c.pairing * c.gesture) / 10000;
+    if (!weight) return;
+    // Aim near the ends of the distal bones. Final capsule clearance
+    // in the renderer separates the pads after the physics step.
+    const spacing = 0.008;
+    let best = Infinity,
+      result;
+    for (let step = 0; step < 8; step++) {
+      const ends = pair.digits.map((k, j) => endpoint(p, c, j, k));
+      const gap = ends[1].tip.clone().sub(ends[0].tip);
+      const distance = gap.length();
+      if (!Number.isFinite(distance)) return;
+      if (step === 0) {
+        // Projected overlap alone is weak evidence across a large depth gap.
+        weight *= clamp((0.31 - distance) / 0.11, 0, 1);
+        if (!weight) return;
+      }
+      if (distance >= best) break;
+      best = distance;
+      result = { ...p };
+      if (distance < spacing + 0.001) break;
+      gap.multiplyScalar((distance - spacing) / distance);
+      // Damped Jacobian transpose. Limit travel from the original
+      // observation so a passing overlap cannot pull distant arms together.
+      for (const [j, { tip, axes }] of ends.entries()) {
+        const columns = axes.map(([, axis, root]) =>
+          axis.cross(tip.clone().sub(root)),
+        );
+        const norm = columns.reduce((n, v) => n + v.lengthSq(), 0.015);
+        for (const [i, [key]] of axes.entries()) {
+          const delta = ((j ? -1 : 1) * gap.dot(columns[i])) / (norm * rad);
+          p[key] = clamp(p[key] + delta, start[key] - 15, start[key] + 15);
+        }
+      }
+    }
+    for (const s of sides)
+      for (const joint of ["lift", "roll", "sweep", "curl"]) {
+        const key = s + joint;
+        start[key] += weight * (result[key] - start[key]);
+      }
+  }
+  return { fit, endpoint };
+}

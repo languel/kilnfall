@@ -108,3 +108,13 @@ assert.equal(chinSupport(contact, ref, null, {}, 0), null);
 console.log(
   "Stable entry, dropout, weak reacquisition, mirrored hold and chin release passed",
 );
+
+const folded = structuredClone(hand);
+folded.world = open.map(({ x, y, z }) => ({ x, y: -y, z: -z }));
+folded.points = points.map(({ x, y }) => ({ x, y, z: 0 }));
+folded.points[7] = { x: 0.53, y: 0.39, z: 0.03 };
+folded.points[8] = { x: 0.53, y: 0.39, z: 0.05 };
+folded.size = 80;
+const corrected = solveInput({ hands: [folded], aspect: 1 }, false, rest).p;
+assert.ok(corrected.Lfinger1Middle > 1);
+near(corrected.Lfinger2Middle, 0);
