@@ -547,12 +547,12 @@ export async function stage(host, rig) {
       !lab ||
       (portraitOn && !split)
     ) {
-      reference.render(scene, active, motion.reference?.layer);
+      reference.render(scene, active);
       return;
     }
     if (!split) {
       iris.applyFace(lab.solved, settings, lab.coupling);
-      reference.render(scene, active, motion.reference?.layer);
+      reference.render(scene, active);
       return;
     }
     const paneCamera = perspective ? perspectivePane : orthoPane;
@@ -583,7 +583,7 @@ export async function stage(host, rig) {
         width = right ? w - half : half;
       renderer.setViewport(x, 0, width, h);
       renderer.setScissor(x, 0, width, h);
-      if (right) reference.render(scene, paneCamera, motion.reference?.layer);
+      if (right) reference.render(scene, paneCamera);
       else renderer.render(scene, paneCamera);
     }
     renderer.setScissorTest(false);

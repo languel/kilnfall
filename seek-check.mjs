@@ -19,11 +19,18 @@ try {
     await el("clipTime").fill(String(t));
     await expect(el("play")).toHaveAttribute("title", "Resume simulation");
     await expect(el("signal")).toHaveText("Frame tracked", { timeout: 10000 });
-    await expect(el("clipPosition")).toContainText(t.toFixed(1) + " /");
+    await expect(el("clipPosition")).toContainText(t.toFixed(3) + " /");
     await expect(el("stance")).toContainText(/legs? tracked/);
     console.log(t, await el("stance").innerText());
   }
   await seek(11.8);
+  await expect(el("stepRate")).toHaveValue("24");
+  await page.keyboard.press(".");
+  await expect(el("signal")).toHaveText("Frame tracked", { timeout: 10000 });
+  await expect(el("clipPosition")).toContainText("11.842 /");
+  await el("previousFrame").click();
+  await expect(el("signal")).toHaveText("Frame tracked", { timeout: 10000 });
+  await expect(el("clipPosition")).toContainText("11.800 /");
   await seek(1.4);
   await seek(9);
   await seek(4.2);

@@ -29,6 +29,7 @@ export const handStudies = [
   title,
   start,
   duration,
+  fps: 30000 / 1001,
   media: new URL(`./asl/${slug}.mp4`, import.meta.url).href,
   thumb: new URL(`./asl/${slug}.jpg`, import.meta.url).href,
 }));

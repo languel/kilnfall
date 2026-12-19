@@ -15,6 +15,8 @@ import {
   createIcons,
   Activity,
   CirclePlay,
+  StepBack,
+  StepForward,
   Video,
   FileVideo,
   Pause,
@@ -78,6 +80,8 @@ const icons = () =>
     icons: {
       Activity,
       CirclePlay,
+      StepBack,
+      StepForward,
       Video,
       FileVideo,
       Pause,
@@ -335,7 +339,10 @@ function updateTake() {
   const active = take.recording || take.playing;
   $("take").classList.toggle("active", take.recording);
   $("clipSeek").hidden = active || !ready || mode !== "file";
-  $("clipTime").hidden = $("clipPosition").hidden = sample;
+  $("clipStep").hidden =
+    $("clipTime").hidden =
+    $("clipPosition").hidden =
+      sample;
   $("input").classList.toggle("film", !!$("film").value);
   $("record").hidden = take.playing;
   $("record").textContent = take.recording ? "Loop take" : "Record motion";
@@ -347,7 +354,8 @@ function updateTake() {
   $("scrub").hidden = !take.playing;
   lab.refresh();
   $("monitor").classList.toggle("replay", take.playing);
-  $("referenceTools").hidden = mode === "demo" || (take.playing && mode === "camera");
+  $("referenceTools").hidden =
+    mode === "demo" || (take.playing && mode === "camera");
   $("handsMode").disabled = $("faceMode").disabled = active;
   updateTime();
 }
@@ -467,19 +475,91 @@ function displaySourceTime() {
   range.value = time;
   range.style.setProperty("--at", (100 * time) / video.duration + "%");
   $("clipPosition").textContent =
-    time.toFixed(1) + " / " + video.duration.toFixed(1) + " s";
+    time.toFixed(3) + " / " + video.duration.toFixed(3) + " s";
 }
 video.addEventListener("timeupdate", displaySourceTime);
 $("clipSpeed").onchange = () => {
   video.playbackRate = Number($("clipSpeed").value);
 };
-$("clipTime").oninput = () => {
+// Frame stepping uses the media clock, independently of playback speed.
+// Use catalog metadata when available. For unknown files estimate the
+// cadence from consecutive presented frames, excluding seeks and loops.
+const stepRate = $("stepRate");
+let rateCallback, previousStamp;
+function configureRate(fps) {
+  const fallback = !(fps >= 1 && fps <= 240);
+  stepRate.value = fallback ? 30 : +Number(fps).toFixed(3);
+  stepRate.title = fallback
+    ? "Assuming 30 fps until playback"
+    : "Source frame rate";
+  if (!fallback || !video.requestVideoFrameCallback) return;
+  const intervals = [];
+  previousStamp = null;
+  function observe(_, stamp) {
+    if (!video.paused && !video.seeking && previousStamp) {
+      const delta = stamp.mediaTime - previousStamp.mediaTime;
+      if (
+        stamp.presentedFrames === previousStamp.presentedFrames + 1 &&
+        delta >= 1 / 240 &&
+        delta <= 1
+      )
+        intervals.push(delta);
+    }
+    previousStamp = video.paused || video.seeking ? null : stamp;
+    if (intervals.length < 8) {
+      rateCallback = video.requestVideoFrameCallback(observe);
+    } else {
+      intervals.sort((a, b) => a - b);
+      const rate = 6 / intervals.slice(1, 7).reduce((a, b) => a + b);
+      stepRate.value = +rate.toFixed(3);
+      stepRate.title = "Estimated from playback";
+      rateCallback = null;
+    }
+  }
+  rateCallback = video.requestVideoFrameCallback(observe);
+}
+function stopRateProbe() {
+  if (rateCallback != null) video.cancelVideoFrameCallback(rateCallback);
+  rateCallback = null;
+}
+stepRate.oninput = () => {
+  stopRateProbe();
+  stepRate.title = "Manual frame rate";
+};
+video.addEventListener("seeking", () => {
+  previousStamp = null;
+});
+function stepSource(direction) {
+  if (!ready || mode !== "file" || sample || take.playing || take.recording)
+    return;
+  const rate = stepRate.valueAsNumber;
+  if (!(rate >= 1 && rate <= 240)) return stepRate.focus();
+  const target = (seekPending?.target ?? video.currentTime) + direction / rate;
+  seekSource(Math.max(0, Math.min(target, video.duration - 0.001)));
+}
+$("previousFrame").onclick = () => stepSource(-1);
+$("nextFrame").onclick = () => stepSource(1);
+window.addEventListener("keydown", (e) => {
+  if (
+    e.ctrlKey ||
+    e.metaKey ||
+    e.altKey ||
+    $("videoPicker").open ||
+    e.target.closest(
+      "input:not([type=range]):not([type=checkbox]),select,textarea,[contenteditable]",
+    )
+  )
+    return;
+  if (e.key === "," || e.key === ".") stepSource(e.key === "," ? -1 : 1);
+});
+$("clipTime").oninput = () =>
+  seekSource(Math.min(+$("clipTime").value, video.duration - 0.001));
+function seekSource(target) {
   if (!ready || take.playing || take.recording || mode !== "file") return;
   if (held) hold(false);
   if (!paused) pause(true);
   resetTravel(true);
   startFile = false;
-  const target = Math.min(+$("clipTime").value, video.duration - 0.001);
   // Seek a second decoder so the source stays on the requested frame.
   // At the start of the clip approach from the other direction.
   const direction = target >= 0.24 ? -1 : 1;
@@ -496,7 +576,7 @@ $("clipTime").oninput = () => {
   canvas.width = 1;
   video.currentTime = target;
   displaySourceTime();
-};
+}
 function updateTime() {
   const { duration, playing, recording } = take;
   const position = playing ? Math.min(duration, t) : duration;
@@ -527,7 +607,10 @@ function pause(on) {
   paused = on;
   if (take.recording && (paused || held)) take.lastTime = null;
   updateTake();
-  $("play").innerHTML = '<i data-lucide="' + (on ? "play" : "pause") + '"></i>';
+  $("clipPlay").title = on ? "Play video" : "Pause video";
+  $("clipPlay").setAttribute("aria-label", $("clipPlay").title);
+  $("clipPlay").innerHTML = $("play").innerHTML =
+    '<i data-lucide="' + (on ? "play" : "pause") + '"></i>';
   icons();
   $("play").title = on ? "Resume simulation" : "Pause simulation";
   if (!take.playing && mode === "file" && video.src)
@@ -535,6 +618,7 @@ function pause(on) {
 }
 let download;
 function stop() {
+  stopRateProbe();
   sourceFrames.length = 0;
   download?.abort();
   seekPending = false;
@@ -637,6 +721,7 @@ async function source(type, file, film = "", entry = null) {
 
   stop();
   mode = type;
+  if (type === "file") configureRate(entry?.fps);
   $("referenceTools").hidden = type === "demo";
   $("referenceLock").checked = false;
   const compare = $("compare");
@@ -1291,10 +1376,12 @@ async function run() {
     else if (previousLayer === "off") view.align("z");
     previousLayer = layer.value;
   };
-  $("referenceOpacity").oninput = (event) => {
-    $("referenceValue").value = event.target.value + "%";
-    event.target.style.setProperty("--at", event.target.value + "%");
-  };
+  for (const name of ["reference", "world"]) {
+    $(name + "Opacity").oninput = (event) => {
+      $(name + "Value").value = event.target.value + "%";
+      event.target.style.setProperty("--at", event.target.value + "%");
+    };
+  }
   $("cameraMotion").onchange = () => view.cameraMotion($("cameraMotion").value);
   $("front").onclick = () => view.align("z");
   $("side").onclick = () => view.align("x");
@@ -1335,7 +1422,7 @@ async function run() {
       { soma: "SOMA", iris: "Iris", source: "Source" }[$("compare").value] ||
       "Human · Direct";
   };
-  $("play").onclick = () => pause(!paused);
+  $("clipPlay").onclick = $("play").onclick = () => pause(!paused);
   function rewind() {
     const preserve = take.playing && !take.frames[0]?.data.face && lab.inspect;
     resetTravel(preserve);
@@ -1598,10 +1685,13 @@ async function run() {
         video: image,
         session,
         mirror,
-        data: lastOverlay,
+        data: seekPending ? null : lastOverlay,
         crop: sample ? crop() : [0, 0, image.videoWidth, image.videoHeight],
         layer: layer.value,
         opacity: +$("referenceOpacity").value / 100,
+        worldOpacity: +$("worldOpacity").value / 100,
+        landmarks: $("referenceDots").checked,
+        skeleton: $("referenceBones").checked,
         lock: $("referenceLock").checked,
       };
     }

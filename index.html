@@ -129,8 +129,14 @@
               </select>
             </label>
             <div id="referenceOptions" hidden>
-              <label for="referenceOpacity">Opacity <output id="referenceValue">45%</output></label>
+              <label for="referenceOpacity">Video opacity <output id="referenceValue">45%</output></label>
               <input type="range" id="referenceOpacity" style="--at: 45%" min="0" max="100" value="45" />
+              <label for="worldOpacity">3D opacity <output id="worldValue">100%</output></label>
+              <input type="range" id="worldOpacity" style="--at: 100%" min="0" max="100" value="100" />
+              <div class="toggles">
+                <label title="Show detected face, hand and body points on the source plane.">Landmarks <input type="checkbox" id="referenceDots" /></label>
+                <label title="Connect the detected body and hand joints on the source plane.">Skeleton <input type="checkbox" id="referenceBones" /></label>
+              </div>
               <label title="Keep the current size and position while the source plays or you scrub. Unlock to follow the performer.">
                 Lock alignment <input type="checkbox" id="referenceLock" />
               </label>
@@ -231,6 +237,14 @@
                 <option value="1.5">1.5×</option>
                 <option value="2">2×</option>
               </select>
+              <div id="clipStep">
+                <button id="previousFrame" title="Previous frame (,)" aria-label="Previous frame"><i data-lucide="step-back"></i></button>
+                <button id="clipPlay" title="Pause video" aria-label="Pause video"><i data-lucide="pause"></i></button>
+                <button id="nextFrame" title="Next frame (.)" aria-label="Next frame"><i data-lucide="step-forward"></i></button>
+                <label title="Frame stepping rate. Override the source estimate for this clip. Playback speed is unchanged.">
+                  Step fps <input id="stepRate" type="number" step="any" min="1" max="240" value="30" />
+                </label>
+              </div>
             </div>
             <div id="take">
               <div class="row">

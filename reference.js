@@ -1,3 +1,4 @@
+import { referenceGuides } from "./reference-guides.js";
 import * as T from "three";
 
 // Fit a front-facing plane with a single scale and translation. Leave rotation
@@ -79,7 +80,22 @@ export function referencePlane(renderer) {
   material.forceSinglePass = true;
   const plane = new T.Mesh(new T.PlaneGeometry(), material);
   scene.add(plane);
-  let fit, key, previous;
+  const guides = referenceGuides(plane);
+  // Fade the already depth-tested 3D image as one unit. Scaling both RGB
+  // and alpha preserves the canvas's premultiplied edges and occlusion.
+  const fade = new T.Mesh(
+    new T.PlaneGeometry(2, 2),
+    new T.MeshBasicMaterial({
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      blending: T.CustomBlending,
+      blendSrc: T.ZeroFactor,
+      blendDst: T.OneMinusSrcAlphaFactor,
+    }),
+  );
+  const screen = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  let fit, key, previous, layer;
   function update(ref, points, head, elapsed, faceView) {
     if (!ref) {
       if (material.map) {
@@ -137,17 +153,34 @@ export function referencePlane(renderer) {
     if (fit) plane.position.copy(fit.center);
     else plane.position.set(0, 1, 0);
     material.opacity = ref.opacity;
+    fade.material.opacity = 1 - ref.worldOpacity;
+    guides(ref);
+    if (layer !== ref.layer) {
+      layer = ref.layer;
+      // Composite behind the world using its remaining alpha. In this
+      // order the guides go down first so the video never covers them.
+      const under = layer === "under";
+      plane.renderOrder = under ? 1 : -1;
+      plane.traverse(({ material: m }) => {
+        m.premultipliedAlpha = true;
+        m.blending = T.CustomBlending;
+        m.blendSrc = under ? T.OneMinusDstAlphaFactor : T.OneFactor;
+        m.blendDst = under ? T.OneFactor : T.OneMinusSrcAlphaFactor;
+        m.needsUpdate = true;
+      });
+    }
   }
   // Separate passes keep the entire plane above or below even when limbs
   // cross its depth. Both passes share the stage camera and viewport.
-  function render(world, camera, layer) {
-    if (!material.map || !material.opacity)
-      return renderer.render(world, camera);
-    const over = layer === "over";
-    renderer.render(over ? world : scene, camera);
+  function render(world, camera) {
+    if (!material.map) return renderer.render(world, camera);
+    if (fade.material.opacity === 1) renderer.clear();
+    else renderer.render(world, camera);
     renderer.autoClear = false;
     try {
-      renderer.render(over ? scene : world, camera);
+      if (fade.material.opacity > 0 && fade.material.opacity < 1)
+        renderer.render(fade, screen);
+      renderer.render(scene, camera);
     } finally {
       renderer.autoClear = true;
     }

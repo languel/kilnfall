@@ -53,7 +53,7 @@ try {
   await expect(page.locator("#calibration")).toContainText("Calibrated");
   await page.locator("#gnmWeight").fill("100");
   await expect(page.locator("#neutral")).toHaveText("Reset neutral face");
-  await expect(page.locator("#clipPosition")).toContainText("2.2 /");
+  await expect(page.locator("#clipPosition")).toContainText("2.200 /");
   console.log("Paused corrections, GNM influence and calibration passed");
   for (const clip of ["speech", "wink"]) {
     await page.goto("http://127.0.0.1:5193/?lab=face&gnm=1&clip=" + clip);

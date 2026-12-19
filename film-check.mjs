@@ -36,7 +36,7 @@ try {
       await expect(el("faceQuality")).toContainText("478 points", {
         timeout: 10000,
       });
-      await expect(el("clipPosition")).toContainText("12.0 /");
+      await expect(el("clipPosition")).toContainText("12.000 /");
       await page.screenshot({ path: "human-seek.png" });
       await el("play").click();
     }

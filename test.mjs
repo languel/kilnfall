@@ -244,7 +244,8 @@ console.log(
 {
   const { fitReference } = await import("./reference.js");
   const { Vector3 } = await import("three");
-  const points = [], image = [];
+  const points = [],
+    image = [];
   for (const [i, j, x, y] of [
     [11, 12, 0.2, 1.5],
     [12, 40, -0.2, 1.5],
@@ -261,4 +262,28 @@ console.log(
   }
   image[11].visibility = 0;
   assert.equal(fitReference({ image }, points, [], 2, false, false), null);
+}
+
+// MediaPipe can report zero visibility on every hand point, unlike body points.
+{
+  const { referenceGuides } = await import("./reference-guides.js");
+  const { Group } = await import("three");
+  const plane = new Group();
+  const update = referenceGuides(plane);
+  const points = Array.from({ length: 21 }, () => ({
+    x: 0.25,
+    y: 0.6,
+    visibility: 0,
+  }));
+  const data = { hands: [{ points }], image: Array(33).fill(points[0]) };
+  for (const mirror of [true, false]) {
+    update({ data, mirror, landmarks: true, skeleton: true });
+    const visible = plane.children.filter((m) => m.visible);
+    assert.equal(visible.length, 2);
+    const dots = visible.find((m) => m.isPoints).geometry;
+    assert.equal(dots.drawRange.count, 21);
+    assert.equal(dots.attributes.position.getX(0), mirror ? 0.25 : -0.25);
+  }
+  update({ data: null, mirror: false, landmarks: true, skeleton: true });
+  assert.ok(plane.children.every((m) => !m.visible));
 }

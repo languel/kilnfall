@@ -41,7 +41,11 @@ Camera motion leaves recorded poses untouched.
 
 ### Reference plane
 
-With a video or live camera, choose **Stage → Reference plane → Overlay** or **Underlay**. Enabling it aligns the camera to **Z** (front). Use orthographic projection for a direct comparison. Adjust opacity from 0–100%. The plane shares stage zoom and pan, respects Mirror input and stays in the front plane if you orbit.
+With a video or live camera, choose **Stage → Reference plane → Overlay** or **Underlay**. Enabling it aligns the camera to **Z** (front). Use orthographic projection for a direct comparison. Adjust **Video opacity** and **3D opacity** independently from 0–100%. The plane shares stage zoom and pan, respects Mirror input and stays in the front plane if you orbit.
+
+Enable **Landmarks** for source body (green), hand (blue) and face (yellow) points. **Skeleton** connects detected body and hand joints. The bone icon above still controls the 3D skeleton. For a guides-only view set both opacities to zero.
+
+Use **Previous frame** (comma) and **Next frame** (period) below the video to pause and inspect a frame. **Step fps** sets the interval for those buttons independently of playback speed. The studio uses catalog rates when available and otherwise starts at 30 fps and estimates the rate during playback. You can override the rate. Stepping is time-based and may skip or repeat frames in variable-rate video.
 
 The fit uses visible body landmarks or the outer eye corners in Face view. It preserves the source aspect ratio, so differences in proportions and pose remain visible. Pause on a clear frame and check **Lock alignment** to keep the same scale and position as you scrub. Unlock for automatic fitting. File takes use the original clip. Camera takes store landmarks only.
 

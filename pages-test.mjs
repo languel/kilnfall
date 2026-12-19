@@ -83,6 +83,11 @@ try {
   await page.selectOption("#referenceLayer", "over");
   await page.fill("#referenceOpacity", "65");
   await expect(page.locator("#referenceValue")).toHaveText("65%");
+  await page.check("#referenceDots");
+  await page.check("#referenceBones");
+  await page.fill("#worldOpacity", "35");
+  await expect(page.locator("#worldValue")).toHaveText("35%");
+  await expect(page.locator("#referenceValue")).toHaveText("65%");
   await page.check("#referenceLock");
   await page.selectOption("#referenceLayer", "under");
   await expect(page.locator("#referenceLock")).toBeChecked();
