@@ -742,7 +742,7 @@ function processFrame(data, display = true) {
           $("portraitMode").value,
         ) ?? "Following pose";
     }
-    handContact.track(solved, settings, data);
+    handContact.track(solved, settings, data, $("mirror").checked);
     tracked = solved.p;
     idle.observe(tracked, confidence, !!data.face, data);
     lastGood = data.time;
@@ -1323,7 +1323,8 @@ async function run() {
       }
       if (!held && !take.playing) detect(now);
       carry += elapsed;
-      const uncertainty = {},
+      const reachDrive = {},
+        uncertainty = {},
         gains = {};
       const adapt = manual || mode === "demo" ? 0 : settings.adapt / 100;
       let refresh = true;
@@ -1342,10 +1343,17 @@ async function run() {
         }
         if (refresh) {
           for (const key in pose) {
+            const reach =
+              !manual &&
+              mode !== "demo" &&
+              /^[LR](lift|sweep|roll|curl)$/.test(key)
+                ? (confidence[key[0] + "faceReach"] ?? 0)
+                : 0;
+            reachDrive[key] = reach;
             const r = response(
               key,
-              settings.filter,
-              confidence[key] ?? 0,
+              settings.filter * (1 - 0.55 * reach),
+              Math.max(confidence[key] ?? 0, reach),
               adapt,
             );
             uncertainty[key] = r.uncertainty;
@@ -1379,6 +1387,7 @@ async function run() {
           settings.damping / 100,
           uncertainty,
           supportedPortrait(),
+          reachDrive,
         );
         peak = Math.max(peak, rig.effort);
         if (!held) t += dt;

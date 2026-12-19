@@ -146,6 +146,20 @@ try {
   close(target("Lraise"), 20);
   assert.ok(target("Lroll") >= -24 && target("Llift") <= 134);
   close(target("Rraise"), target("Lraise"));
+  // Only the contacting arm should see extra drive.
+  function impulse(reach) {
+    r.reset(rest, settings);
+    r.target(
+      { ...rest, Llift: rest.Llift + 5, Rlift: rest.Rlift + 5 },
+      settings,
+    );
+    r.step(1, 1, {}, true, reach);
+    return ["Llift", "Rlift"].map((key) => r.data.qfrc_applied[r.index[key]]);
+  }
+  const normal = impulse({}),
+    boosted = impulse({ Llift: 1 });
+  assert.ok(boosted[0] > normal[0]);
+  close(normal[1], boosted[1]);
   // Force the thighs and shins inward. Check actual separation after
   // settling rather than relying on the contact counter alone.
   r.setTracking(true);
@@ -427,4 +441,53 @@ import { nearTips, pairSolver } from "./hand-pair.js";
   console.log(
     "Contact preference, acquisition, dropout, release and seek passed",
   );
+}
+
+import { faceContact } from "./face-contact.js";
+{
+  const mesh = new Float32Array(478 * 3).fill(0.9);
+  mesh.set([0.32, 0.25, 0], 127 * 3);
+  const data = {
+    face: { mesh },
+    measurement: { quality: 1, pixels: 100 },
+    time: 100,
+    handTime: 100,
+    aspect: 1,
+    height: 1000,
+    finalPreview: true,
+  };
+  const points = Array.from({ length: 21 }, () => ({ x: 0.15, y: 0.55 }));
+  points[8] = { x: 0.32, y: 0.25 };
+  const p = {
+    ...rest,
+    Llift: 42,
+    Lsweep: 52,
+    Lroll: 38,
+    Lcurl: 145,
+    Lfinger1Trust: 1,
+  };
+  const solved = {
+    p,
+    matched: [{ quality: 1, size: 100, points }, null],
+    states: ["21 points", "held"],
+    confidence: { Llift: 0.55 },
+  };
+  const hit = faceContact(solved, data, 0, true);
+  assert.equal(hit.digit, 1);
+  assert.ok(hit.goal.x > 0 && faceContact(solved, data, 0, false).goal.x < 0);
+  assert.equal(faceContact(solved, { ...data, time: 300 }, 0, true), undefined);
+  assert.equal(
+    faceContact({ ...solved, states: ["held", "held"] }, data, 0, true),
+    undefined,
+  );
+  const solver = pairSolver(bind);
+  const tip = () => solver.endpoint(p, settings, 0, 1).tip;
+  const start = tip().distanceTo(hit.goal);
+  solver.track(solved, { ...settings, faceReach: 0 }, data, true);
+  close(tip().distanceTo(hit.goal), start);
+  solver.track(solved, settings, data, true);
+  assert.ok(tip().distanceTo(hit.goal) < start * 0.55);
+  close(p.Rlift, rest.Rlift);
+  assert.ok(p.Lcurl <= 145 && p.Llift <= 74);
+  console.log("Temple reach, mirror, stale hand and contact opt-out passed");
 }

@@ -187,7 +187,13 @@ export function puppet(mj) {
   const supports = ["drop", "back", "pelvisYaw", "turn", "lean", "bend"].map(
     (name) => index[name],
   );
-  function step(strength = 1, damping = 1, uncertainty = {}, seated = false) {
+  function step(
+    strength = 1,
+    damping = 1,
+    uncertainty = {},
+    seated = false,
+    reachDrive = {},
+  ) {
     const q = data.qpos,
       v = data.qvel,
       bias = data.qfrc_bias,
@@ -218,14 +224,17 @@ export function puppet(mj) {
           : bias[i] - j.b * v[i];
         continue;
       }
+      // Follow confirmed facial contact more promptly. Scale damping
+      // with stiffness and retain the same torque and joint limits.
+      const drive = strength * (1 + 1.25 * (reachDrive[j.name] || 0));
       const torque =
         bias[i] +
         j.k *
-          strength *
+          drive *
           (1 - 0.34 * (uncertainty[j.name] || 0)) *
           (goal[i] - q[i]) -
         j.b *
-          Math.sqrt(strength) *
+          Math.sqrt(drive) *
           damping *
           (1 + 0.42 * (uncertainty[j.name] || 0)) *
           (v[i] - (i === index.pelvisYaw ? 0.72 * yawRate : 0));

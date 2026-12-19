@@ -18,7 +18,7 @@ export const neutralFace = {
   browR: 0,
   pucker: 0,
 };
-export function expression(p, face, mirror) {
+export function expression(p, face, mirror, measurement) {
   Object.assign(p, neutralFace);
   faceChannels(p, face?.scores, mirror);
   if (!face) return;
@@ -35,12 +35,23 @@ export function expression(p, face, mirror) {
   p.nod = clamp(e.x / rad - p.bend, -28, 36);
   p.tilt = clamp((sign * e.z) / rad - p.lean, -27, 27);
   const v = (key) => clamp(face.scores[key] || 0, 0, 1);
-  p.jaw = v("jawOpen");
+  // The SOMA jaw opens about 39 mm at full drive. Compare that to
+  // the measured lip gap in units of the outer eye span (~90 mm).
+  const opening = clamp(
+    ((measurement?.metrics?.gap ?? 0) - 0.012) * 2.35,
+    0,
+    0.82,
+  );
+  const missing =
+    Math.max(0, opening - v("jawOpen")) * (measurement?.quality ?? 0);
+  p.jaw = v("jawOpen") + missing;
+
   p.pucker = v("mouthPucker");
   for (const s of ["L", "R"]) {
     const side = (s === "L") !== mirror ? "Left" : "Right";
     p["blink" + s] = clamp((v("eyeBlink" + side) - 0.06) * 1.4, 0, 1);
-    p["smile" + s] = v("mouthSmile" + side);
+    p["smile" + s] =
+      v("mouthSmile" + side) * (1 - 0.68 * clamp(missing / 0.18, 0, 1));
     p["brow" + s] = clamp(
       0.55 * v("browInnerUp") + v("browOuterUp" + side) - v("browDown" + side),
       -1,
@@ -65,9 +76,17 @@ export function faceShapes(geometry) {
       clamp((z - 0.052) / 0.016, 0, 1);
     const lid = mask(0.031, 1.648, 0.016, 0.012);
     shapes[side][i * 3 + 1] = clamp(1.647 - y, -0.009, 0.005) * lid;
-    const corner = mask(0.024, 1.578, 0.017, 0.016);
+    const corner = mask(0.024, 1.578, 0.021, 0.016);
     shapes[2 + side][i * 3] = Math.sign(x) * 0.006 * corner;
-    shapes[2 + side][i * 3 + 1] = 0.011 * corner;
+    // Smooth the midline and share the lift across the lip instead of
+    // pulling two independent peaks up from a stationary centre.
+    const blend = clamp(0.5 + x / 0.032, 0, 1);
+    const lift =
+      0.007 *
+      mask(0, 1.578, 0.046, 0.018) *
+      (0.42 + 0.85 * (1 - Math.exp(-(x * x) / 0.00032)));
+    shapes[2][i * 3 + 1] = blend * lift;
+    shapes[3][i * 3 + 1] = (1 - blend) * lift;
     shapes[4 + side][i * 3 + 1] = 0.009 * mask(0.031, 1.67, 0.028, 0.012);
     const lips = mask(0, 1.58, 0.025, 0.012);
     shapes[6][i * 3] = -0.36 * x * lips;

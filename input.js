@@ -229,7 +229,7 @@ export function solveInput(
   const confidence = reliability(w, quality, mirror, found);
   const bodyLook = p.look,
     bodyNod = p.nod;
-  expression(p, face, mirror);
+  expression(p, face, mirror, data.measurement);
   if (face) {
     p.look = bodyLook + (p.look - bodyLook) * quality;
     p.nod = bodyNod + (p.nod - bodyNod) * quality;

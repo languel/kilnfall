@@ -286,3 +286,30 @@ assert.equal(measureFace(edge).metrics.gap, 0);
 assert.ok(measureFace(edge).metrics.lidLeft < 0.08);
 g[546 * 3] = 0.05;
 assert.deepEqual(measureFace(edge), sample.measurement);
+
+import { expression as somaExpression } from "./face.js";
+import { rest } from "./rig.js";
+{
+  const vowel = {
+    ...sample.face,
+    scores: { jawOpen: 0.055, mouthSmileLeft: 0.53, mouthSmileRight: 0.34 },
+  };
+  const observed = {
+    ...sample.measurement,
+    quality: 1,
+    metrics: { ...sample.measurement.metrics, gap: 0.127 },
+  };
+  const p = { ...rest };
+  somaExpression(p, vowel, true, observed);
+  assert.ok(p.jaw > 0.24 && p.smileR < 0.25);
+  somaExpression(p, vowel, true, { ...observed, quality: 0 });
+  assert.equal(p.jaw, 0.055);
+  assert.equal(p.smileR, 0.53);
+  assert.ok(
+    refine(vowel.scores, observed, null).mouthSmileLeft <
+      refine(vowel.scores, null, null).mouthSmileLeft,
+  );
+  console.log(
+    "Visible lip gap overrides weak jaw evidence without suppressing unmeasured smiles",
+  );
+}

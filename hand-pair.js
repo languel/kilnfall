@@ -1,3 +1,4 @@
+import { faceContact, fitFace } from "./face-contact.js";
 import { Vector3 as V, Quaternion as Q } from "three";
 import { armTarget, clamp, rad, sides } from "./rig.js";
 import { handRig } from "./hands.js";
@@ -181,14 +182,17 @@ export function pairSolver(bind) {
   );
   const correction = new Float64Array(keys.length);
   let digits, lastTime, lastSeen, sample, confirmed;
+  const faces = [{}, {}];
   function reset() {
+    faces[0] = {};
+    faces[1] = {};
     digits = lastTime = lastSeen = sample = undefined;
     confirmed = false;
     correction.fill(0);
   }
-  function track(solved, c, data) {
+  function track(solved, c, data, mirror) {
     const { time, aspect, height, handTime = time } = data;
-    if (!c.pairing || !c.gesture || !solved.matched) {
+    if ((!c.pairing && !c.faceReach) || !c.gesture || !solved.matched) {
       reset();
       return;
     }
@@ -199,7 +203,25 @@ export function pairSolver(bind) {
       digits = undefined;
       confirmed = false;
     }
-    const pair = nearTips(solved, aspect, height, digits);
+    const contacts = faces.map((state, j) => {
+      if (time - state.time > 150) faces[j] = state = {};
+      const hit =
+        c.faceReach && faceContact(solved, data, j, mirror, state.digit);
+      if (!hit) return;
+      // A signing hand can roll between fingertips during one continuous
+      // touch. Confirm proximity of the hand independently of digit identity.
+      if (state.time !== undefined && state.sample !== handTime)
+        state.ready = true;
+      Object.assign(state, { time, sample: handTime, digit: hit.digit });
+      hit.weight *=
+        ((c.faceReach * c.gesture) / 10000) *
+        (state.ready || data.finalPreview ? 1 : 0.25);
+      return hit;
+    });
+    const pair =
+      !contacts.some(Boolean) &&
+      c.pairing &&
+      nearTips(solved, aspect, height, digits);
     const raw = solved.p;
     const target = { ...raw };
     if (pair) {
@@ -215,15 +237,38 @@ export function pairSolver(bind) {
       if (!confirmed) pair.weight *= 0.18;
       fit(target, c, pair);
     }
+    contacts.forEach((hit, j) => {
+      if (!hit) return;
+      fitFace(target, c, j, hit, endpoint);
+      const s = sides[j];
+      const joints = ["lift", "sweep", "roll", "curl"];
+      if (!joints.some((key) => target[s + key] !== raw[s + key])) return;
+      solved.confidence[s + "faceReach"] = hit.weight;
+      // The idle controller also uses these per-joint confidence values.
+      for (const key of joints)
+        solved.confidence[s + key] = Math.max(
+          solved.confidence[s + key] ?? 0,
+          hit.weight,
+        );
+    });
     const snap = data.finalPreview;
     // Bridge a momentary loss of contact evidence before easing out.
     const elapsed =
       !pair && confirmed ? clamp(time - lastSeen - 50, 0, dt) : dt;
     const alpha = 1 - Math.exp(-elapsed / (pair ? 45 : 65));
-    const limit = dt * 0.068;
+
     for (const [i, key] of keys.entries()) {
+      const side = i < 4 ? 0 : 1;
+      const reaching = contacts[side] || time - faces[side].time < 180;
+      const limit = dt * (reaching ? 0.21 : 0.068);
       const wanted = target[key] - raw[key];
-      const step = (wanted - correction[i]) * alpha;
+      const since = time - faces[side].time;
+      const gain = contacts[side]
+        ? 1 - Math.exp(-dt / 34)
+        : !pair && faces[side].ready && since < 110
+          ? 1 - Math.exp(-clamp(since - 45, 0, dt) / 65)
+          : alpha;
+      const step = (wanted - correction[i]) * gain;
       correction[i] = snap
         ? wanted
         : correction[i] + clamp(step, -limit, limit);

@@ -160,6 +160,7 @@ export function refine(
   if (m) {
     const gap = unit((m.gap - (n?.gap ?? 0.005)) / 0.31);
     const drop = n ? unit((m.chin - n.chin) / 0.21) : gap;
+    const missed = unit((gap - s.jawOpen - 0.1) / 0.25) * evidence;
     s.jawOpen = mix(s.jawOpen, 0.68 * gap + 0.32 * drop, 0.56 * evidence);
     if (n) {
       const shift = (m.jawX - n.jawX) / 0.071;
@@ -189,6 +190,9 @@ export function refine(
         (1 - s["mouthFrown" + side]) *
         (1 - s.mouthPucker);
       const lift = (0.55 * rise + 0.22 * bias) * support;
+      // A spread vowel can score as a smile when jaw opening is missed.
+      // Keep lifted corners when the lip landmarks independently agree.
+      s[k] *= 1 - 0.55 * missed * (1 - rise);
       s[k] += evidence * (1 - s[k]) * lift;
       if (!n) continue;
       const brow = (m["brow" + side] - n["brow" + side]) / 0.09;

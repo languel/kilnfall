@@ -154,6 +154,15 @@ export async function stage(host, rig) {
   const bind = bones.map((b, i) => new V().fromArray(m.bind[i], 12));
   // Each bone stores a world-space displacement from the original SOMA bind pose.
   bones.forEach((b) => mesh.add(b));
+  // Keep the clay model monochrome, with a recessed shadow behind
+  // the moving lips so the aperture reads clearly against the skin.
+  const cavity = new T.Mesh(
+    new T.SphereGeometry(1, 24, 16),
+    new T.MeshBasicMaterial({ color: 0x5d190f }),
+  );
+  cavity.position.set(0, 1.575, 0.052);
+  cavity.scale.set(0.028, 0.022, 0.029);
+  bones[6].add(cavity);
   mesh.bind(new T.Skeleton(bones));
   mesh.frustumCulled = false;
   scene.add(mesh);

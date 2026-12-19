@@ -150,6 +150,15 @@ const groups = {
       "Separates open fingers. Spread decreases automatically as fingers close.",
     ],
     [
+      "faceReach",
+      "Face contact",
+      0,
+      100,
+      100,
+      "%",
+      "Let reliable fingertips guide the shoulder and elbow toward the matching facial feature. Lower if hands pass in front of the face without touching.",
+    ],
+    [
       "pairing",
       "Fingertip contact",
       0,
