@@ -1268,6 +1268,8 @@ async function run() {
     syncTools();
   };
   $("home").onclick = () => view.home();
+  $("cameraMotion").onchange = () =>
+    view.steadyCamera($("cameraMotion").value === "steady");
   $("front").onclick = () => view.align(false);
   $("side").onclick = () => view.align(true);
   $("grid").onclick = () => {

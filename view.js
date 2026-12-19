@@ -1,3 +1,4 @@
+import { cameraFraming } from "./camera-framing.js";
 import { pairSolver } from "./hand-pair.js";
 import { handClearance } from "./hand-constraints.js";
 import { faceShapes, jawBone } from "./face.js";
@@ -27,17 +28,23 @@ export async function stage(host, rig) {
     upperBody = false,
     focus = "full";
   const followsTarget = () => focus !== "auto" && focus !== "full";
-  let customAngle = false;
+  const shot = cameraFraming();
+  let steady = true,
+    customAngle = false;
   orbit.addEventListener("start", () => {
     customAngle = true;
   });
   function home() {
+    shot.reset();
     customAngle = false;
     if (followsTarget()) {
       const x = focus === "L" ? 1 : focus === "R" ? -1 : 0;
       orbit.target.set(0, 1, 0);
       cam.position.set(x * 3, 1, 5);
-      cam.zoom = x ? 8 : focus === "upper" ? 2.35 : 6;
+      const zoom = steady
+        ? { L: 6.5, R: 6.5, upper: 2.1, face: 5 }
+        : { L: 8, R: 8, upper: 2.35, face: 6 };
+      cam.zoom = zoom[focus];
       cam.updateProjectionMatrix();
       orbit.update();
       return;
@@ -453,23 +460,56 @@ export async function stage(host, rig) {
       });
       lines.needsUpdate = true;
     }
-    if (followsTarget()) {
+    const w = host.clientWidth,
+      h = host.clientHeight,
+      half = Math.floor(w / 2);
+    const paneScale = Math.min(1, (half / h) * 1.55);
+    if (steady || followsTarget()) {
+      const framing =
+        focus === "auto"
+          ? !portrait
+            ? "full"
+            : upperBody
+              ? "upper"
+              : "face"
+          : focus;
       let target;
-      if (focus === "upper")
+      if (framing === "full") {
+        // Anchor the shot to the floor under the pelvis. A squat or arm
+        // gesture alone shouldn't move the entire stage.
+        target = points[0].clone();
+        target.y = 1 + Math.max(0, Math.min(points[69].y, points[74].y) - 0.1);
+      } else if (framing === "upper") {
         target = points[4].clone().add(new V(0, -0.112, 0));
-      else if (iris?.scene.visible) target = iris.target(focus);
-      else if (focus === "face") {
-        // Follow the moving skull, not the eyes or a fixed rest-pose point.
-        // Translate both ends of the camera rig without orbiting the actor.
-        target = points[6].clone().add(new V(0, 0.034, 0));
-      } else target = points[focus === "L" ? 25 : 53];
-      if (focus === "face" && elapsed > 0 && !motion.held) {
-        // Absorb small tracking jitters but bound lag on fast steps and cuts.
-        const lag = orbit.target
-          .clone()
-          .sub(target)
-          .multiplyScalar(Math.exp(-elapsed / 0.065));
-        target.add(lag.clampLength(0, (0.025 / cam.zoom) * 6));
+      } else if (framing === "face") {
+        if (iris?.scene.visible)
+          target = iris.target("face").add(new V(0, steady ? -0.02 : 0, 0));
+        else
+          target = points[6].clone().add(new V(0, steady ? 0.012 : 0.034, 0));
+        if (!steady && elapsed > 0 && !motion.held) {
+          const lag = orbit.target
+            .clone()
+            .sub(target)
+            .multiplyScalar(Math.exp(-elapsed / 0.065));
+          target.add(lag.clampLength(0, 0.15 / cam.zoom));
+        }
+      } else {
+        target = iris?.scene.visible
+          ? iris.target(focus)
+          : points[focus === "L" ? 25 : 53];
+      }
+      if (steady) {
+        const height = cam.top / (cam.zoom * (split ? paneScale : 1));
+        const width = (height * (split ? half : w)) / h;
+        target = shot.compose(
+          target,
+          orbit.target,
+          cam.quaternion,
+          width,
+          height,
+          motion.held ? 0 : elapsed,
+          framing === "L" || framing === "R" ? "hand" : framing,
+        );
       }
       cam.position.add(target.clone().sub(orbit.target));
       orbit.target.copy(target);
@@ -489,9 +529,6 @@ export async function stage(host, rig) {
       renderer.render(scene, active);
       return;
     }
-    const w = host.clientWidth,
-      h = host.clientHeight,
-      half = Math.floor(w / 2);
     const paneCamera = perspective ? perspectivePane : orthoPane;
     paneCamera.copy(active);
     if (perspective) paneCamera.aspect = half / h;
@@ -499,7 +536,7 @@ export async function stage(host, rig) {
       paneCamera.left *= 0.5;
       paneCamera.right *= 0.5;
     }
-    paneCamera.zoom *= Math.min(1, (half / h) * 1.55);
+    paneCamera.zoom *= paneScale;
     paneCamera.updateProjectionMatrix();
     renderer.setScissorTest(true);
     for (const right of [false, true]) {
@@ -601,6 +638,10 @@ export async function stage(host, rig) {
         .set(side ? distance : 0, 0, side ? 0 : distance)
         .add(orbit.target);
       orbit.update();
+    },
+    steadyCamera(enabled) {
+      steady = enabled;
+      reframe();
     },
     showGrid(visible) {
       grid.visible = ring.visible = visible;

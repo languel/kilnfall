@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { Matrix4 } from "three";
+import { Matrix4, Quaternion, Vector3 } from "three";
+import { cameraFraming } from "./camera-framing.js";
 import {
   measureFace,
   orientScores,
@@ -355,4 +356,59 @@ import { rest } from "./rig.js";
     metrics: { ...measurement.metrics, cornerLeft: 0.08, cornerRight: 0.08 },
   };
   assert.ok(refine(scores, lifted, null).mouthSmileLeft > 0.7);
+}
+
+// Gestures can cross the frame without dragging the camera. A travelling
+// subject must stay inside the available room even on a cut or a resize.
+for (const yaw of [0, Math.PI / 2]) {
+  const shot = cameraFraming();
+  const rotation = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw);
+  const origin = new Vector3(0, 1.6, 0);
+  let center = new Vector3();
+  function frame(x, y, halfWidth = 0.225, dt = 1 / 60) {
+    const head = new Vector3(x, y, 0).applyQuaternion(rotation).add(origin);
+    center = shot.compose(head, center, rotation, halfWidth, 0.243, dt);
+    const offset = head.sub(center).applyQuaternion(rotation.clone().invert());
+    assert.ok(Math.abs(offset.x) <= halfWidth - 0.105 + 1e-6);
+    assert.ok(Math.abs(offset.y) <= 0.060001);
+  }
+  frame(0, 0);
+  for (let i = 0; i < 360; i++)
+    frame(0.09 * Math.sin(i / 40), 0.025 * Math.sin(i / 25));
+  assert.deepEqual(center, origin);
+  frame(0.11, 0);
+  assert.ok(center.distanceTo(origin) > 0 && center.distanceTo(origin) < 0.01);
+  const paused = center.clone();
+  frame(0.11, 0, 0.225, 0);
+  assert.deepEqual(center, paused);
+  frame(0.48, -0.22);
+  frame(-0.3, 0.1, 0.157);
+  shot.reset();
+  frame(0, 0);
+  assert.deepEqual(center, origin);
+}
+console.log(
+  "Face camera holds gestures and reframes travel, cuts and narrow panes",
+);
+
+for (const [framing, radius, gesture] of [
+  ["full", 1.22, 0.1],
+  ["upper", 0.58, 0.09],
+  ["hand", 0.18, 0.035],
+]) {
+  const shot = cameraFraming();
+  const origin = new Vector3();
+  const move = (x) =>
+    shot.compose(
+      new Vector3(x, 0, 0),
+      origin,
+      new Quaternion(),
+      radius,
+      radius,
+      1 / 60,
+      framing,
+    );
+  move(0);
+  assert.deepEqual(move(gesture), origin);
+  assert.ok(move(radius).x > 0);
 }
