@@ -643,12 +643,6 @@ label:has(#mirror) {
 .lab-active #presets,
 .lab-active #archive,
 .lab-active #sample,
-.lab-active #fingerStatus,
-.lab-active #weights,
-.lab-active label:has(#elbows),
-.lab-active label:has(#travel),
-.lab-active label:has(#trails),
-.lab-active #travelInfo,
 .lab-active #bones {
   display: none !important;
 }
@@ -847,7 +841,7 @@ label:has(#mirror) {
 .portrait #paneRight {
   border-color: #ffffff30;
 }
-body:not(.lab-active) #faceLibrary {
+body:not(.face-focus) #faceLibrary {
   display: none;
 }
 #faceLibrary {
@@ -906,15 +900,6 @@ body:not(.lab-active) #faceLibrary {
   flex: 1;
   min-width: 0;
   margin: 0;
-}
-.lab-active .film .features label:has(#handsMode) {
-  display: none;
-}
-.lab-active .film .features {
-  display: flex;
-}
-.lab-active .film .features label {
-  width: 100%;
 }
 #sourceView {
   position: absolute;
@@ -1134,4 +1119,19 @@ body:not(.lab-active) #faceLibrary {
   margin-top: 5px;
   color: var(--muted);
   font-size: 12px;
+}
+
+#gnmHint a {
+  color: inherit;
+  white-space: nowrap;
+}
+#gnmHint a + a {
+  margin-left: 8px;
+}
+body.face-focus:not(.lab-active) #panes {
+  top: 112px;
+}
+.top,
+.foot {
+  z-index: 1;
 }

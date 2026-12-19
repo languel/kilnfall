@@ -218,10 +218,14 @@ export function pairSolver(bind) {
         (state.ready || data.finalPreview ? 1 : 0.25);
       return hit;
     });
+    // A weak projected overlap near a cheek must not cancel a clear
+    // two-hand sign. Fade the pair as facial contact takes precedence.
+    const faceWeight = Math.max(...contacts.map((hit) => hit?.weight ?? 0));
     const pair =
-      !contacts.some(Boolean) &&
       c.pairing &&
+      faceWeight < 0.65 &&
       nearTips(solved, aspect, height, digits);
+    if (pair) pair.weight *= 1 - clamp((faceWeight - 0.15) / 0.5, 0, 1);
     const raw = solved.p;
     const target = { ...raw };
     if (pair) {

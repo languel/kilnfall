@@ -245,3 +245,21 @@ edge.image[13].x = 1.003;
 assert.ok(solveInput(edge, false, rest, [], false).confidence.Llift > 0.8);
 edge.image[13].x = 1.09;
 assert.equal(solveInput(edge, false, rest, [], false).confidence.Llift, 0);
+
+import { bodyProximity } from "./fusion.js";
+import { softenFreeArm } from "./input.js";
+{
+  const torso = { image, aspect: 1 };
+  assert.equal(bodyProximity(torso, hand(0.5, "Left")), 1);
+  assert.equal(bodyProximity(torso, hand(0.96, "Left")), 0);
+  const arm = { ...rest, Lcurl: 145, Lroll: 86, Lsweep: 105, Lswingx: 0.7 };
+  const near = { ...arm },
+    free = { ...arm };
+  softenFreeArm(near, "L", 1, 0.85);
+  softenFreeArm(free, "L", 0, 0.85);
+  assert.deepEqual(near, arm);
+  for (const k of ["Lcurl", "Lroll", "Lsweep", "Lswingx"])
+    assert.ok(free[k] < arm[k]);
+  assert.equal(free.Rlift, arm.Rlift);
+  console.log("Free arm resistance and torso priority passed");
+}

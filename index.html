@@ -55,7 +55,7 @@
             <select
               id="focus"
               aria-label="Camera framing"
-              title="Auto adapts to the source. Full body keeps a wide view even with cropped input. Drag to orbit."
+              title="Face prioritizes facial landmarks and opens face tools. Hand views sample hands more often. All views keep body tracking. Drag to orbit."
             >
               <option value="auto">Auto view</option>
               <option value="full">Full body</option>
@@ -235,11 +235,24 @@
                 </select></label
               >
               <label
-                >Face<select id="faceMode">
+                >Face<select aria-label="Face tracking" id="faceMode">
                   <option value="auto">Auto</option>
                   <option value="full">Always</option>
+                  <option value="gnm">GNM Edge</option>
                   <option value="off">Off</option>
                 </select></label
+              >
+            </div>
+            <div id="gnmHint" class="labNote" hidden>
+              GNM Edge needs the local studio and Python service.
+              <a id="localGNM" target="_blank" rel="noopener noreferrer"
+                >Open locally ↗</a
+              >
+              <a
+                href="https://github.com/languel/kilnfall#local-gnm-edge-experiment"
+                target="_blank"
+                rel="noopener noreferrer"
+                >Setup ↗</a
               >
             </div>
             <div id="featuresStatus"></div>

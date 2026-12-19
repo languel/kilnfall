@@ -189,6 +189,46 @@ function projectArms(w, image, aspect, span) {
   }
 }
 
+// In the image, test the palm and tips against a shoulder-width torso
+// and an eye-scaled head. Proximity is a priority cue, never a depth lock.
+export function bodyProximity({ image, face, aspect }, hand) {
+  const left = image[11],
+    right = image[12];
+  const span = distance(left, right, aspect);
+  const torso =
+    span > 0.075 && Math.min(left.visibility, right.visibility) > 0.55;
+  const eyes = face?.points?.slice(1, 3);
+  const width = eyes?.length === 2 ? distance(...eyes, aspect) : 0;
+  let near = 0;
+  for (const k of [4, 8, 9, 12, 16, 20]) {
+    const a = hand.points[k];
+    if (!a || a.x < 0 || a.x > 1 || a.y < 0 || a.y > 1) continue;
+    if (width > 0.025) {
+      const center = {
+        x: (eyes[0].x + eyes[1].x) / 2,
+        y: (eyes[0].y + eyes[1].y) / 2 + 0.32 * width,
+      };
+      near = Math.max(
+        near,
+        unit((1.48 - distance(a, center, aspect) / width) / 0.55),
+      );
+    }
+    if (torso) {
+      const x = ((a.x - (left.x + right.x) / 2) * aspect) / span;
+      const y = (a.y - (left.y + right.y) / 2) / span;
+      const down = clamp(y, 0, 1.42);
+      const shift =
+        Math.min(image[23].visibility, image[24].visibility) > 0.5
+          ? ((image[23].x + image[24].x - left.x - right.x) * aspect * 0.5) /
+            span
+          : 0;
+      const d = Math.hypot(x - (shift * down) / 1.42, y - down);
+      near = Math.max(near, unit((0.72 - d) / 0.32));
+    }
+  }
+  return near;
+}
+
 export function fuseWrists(data, w, history, estimate = true) {
   const { image, hands = [], aspect, time = 0 } = data;
   const found = associate(image, w, hands, aspect, history, time);
@@ -241,7 +281,11 @@ export function fuseWrists(data, w, history, estimate = true) {
     const strength = quality
       ? quality ** 2 / (quality ** 2 + 3 * joint.visibility ** 2)
       : 0;
-    const alpha = unit(strength * quality * 1.28);
+    const base = unit(strength * quality * 1.28);
+    const near = hand ? bodyProximity(data, hand) : 0;
+    status.nearBody = near;
+    const reliable = unit((quality - 0.52) / 0.4) * (hand?.response ?? 0);
+    const alpha = base + Math.max(0, 0.8 - base) * near * reliable;
     if (elbow.visibility <= 0.46 || (support && elbow.visibility < 0.65)) {
       if (
         !estimate ||

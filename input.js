@@ -216,6 +216,11 @@ export function solveInput(
     poseOnly,
     data.aspect,
   );
+  for (const [i, status] of stats.entries()) {
+    if (status.nearBody === undefined || !status.hand) continue;
+    const s = (i === 0) !== mirror ? "L" : "R";
+    softenFreeArm(p, s, status.nearBody, status.hand);
+  }
   const eyes = face?.points?.slice(1, 3);
   const pixels = eyes
     ? Math.hypot((eyes[0].x - eyes[1].x) * data.aspect, eyes[0].y - eyes[1].y) *
@@ -401,4 +406,23 @@ export function reflectPose(p) {
       out[key.slice(0, -1) + (key.endsWith("L") ? "R" : "L")] = p[key];
   }
   return out;
+}
+
+// Soft resistance in free space. Leave the central range and reliable
+// hand shapes alone, and yield smoothly as a hand approaches the body.
+export function softenFreeArm(p, s, near, quality) {
+  const free = (1 - near) * (1 - 0.5 * quality);
+  for (const [key, threshold] of [
+    ["curl", 120],
+    ["roll", 66],
+    ["sweep", 88],
+  ]) {
+    const k = s + key,
+      v = p[k];
+    p[k] -= Math.sign(v) * Math.max(0, Math.abs(v) - threshold) * free * 0.7;
+  }
+  const keys = ["swingx", "swingy", "swingz"].map((k) => s + k);
+  const angle = Math.hypot(...keys.map((k) => p[k]));
+  if (angle > 0.38)
+    for (const k of keys) p[k] *= 1 - (free * (angle - 0.38)) / angle;
 }

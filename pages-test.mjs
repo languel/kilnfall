@@ -39,6 +39,24 @@ try {
     "href",
     /commons.wikimedia.org/,
   );
+  await expect(page.locator("#faceMode")).toHaveValue("auto");
+  await page.selectOption("#faceMode", "gnm");
+  await expect(page.locator("#gnmHint")).toBeVisible();
+  await expect(page.locator("#faceMode")).toHaveValue("auto");
+  await expect(page.locator("#localGNM")).toHaveAttribute(
+    "href",
+    /127\.0\.0\.1:5193.*gnm=1.*clip=asl-circle-and-spread/,
+  );
+  await page.selectOption("#focus", "face");
+  await expect(page.locator("#labPanel")).toBeVisible();
+  await expect(page.locator("#handsMode")).toBeVisible();
+  await page.selectOption("#focus", "L");
+  await expect(page.locator("#labPanel")).toBeHidden();
+  await expect(page.locator("#feedback")).toHaveAttribute(
+    "data-group",
+    "Hands",
+  );
+  await page.selectOption("#focus", "auto");
   await page.click("#stop");
   await page.click("#sample");
   await expect(page.locator("#signal")).toContainText("Tracking", {

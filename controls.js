@@ -326,7 +326,7 @@ export function initControls() {
   );
   help(
     $("faceMode").parentElement,
-    "Auto skips tiny faces. Always tries every frame. Off keeps basic head movement from the body model.",
+    "Auto skips tiny faces. Always tries every frame. GNM Edge refines face landmarks with the local Python service. Off keeps basic head movement from the body model.",
   );
   $("defaults").onclick = () =>
     controls.querySelectorAll("input").forEach((el) => {

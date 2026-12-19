@@ -58,6 +58,8 @@ export function labSession(take) {
     updated = -Infinity;
   const state = {
     active: false,
+    inspect: false,
+    comparing: false,
     get blinks() {
       if (!pair) return {};
       const { eyeBlinkLeft, eyeBlinkRight } = pair.solved;
@@ -90,7 +92,12 @@ export function labSession(take) {
         : "Waiting for face";
     },
     draw(pose, demo, mirror, now) {
-      if (!state.active && !$("studioSolve").checked) return null;
+      if (
+        !state.active &&
+        !$("studioSolve").checked &&
+        (!state.comparing || $("compare").value === "single")
+      )
+        return null;
       let raw, solved;
       if (demo) {
         raw = Object.fromEntries(channels.map((k) => [k, pose["face_" + k]]));
@@ -101,7 +108,7 @@ export function labSession(take) {
       } else {
         raw = solved = orientScores({}, false);
       }
-      if (state.active && now - updated > 55) {
+      if (state.inspect && now - updated > 55) {
         updated = now;
         for (const bar of document.querySelectorAll("#meterList [data-key]")) {
           const key = bar.dataset.key;
@@ -113,7 +120,7 @@ export function labSession(take) {
       }
       return {
         coupling: controls().coupling,
-        mode: state.active ? $("compare").value : "studio",
+        mode: state.comparing ? $("compare").value : "studio",
         raw: poseScores(raw),
         solved: poseScores(solved),
       };

@@ -28,12 +28,47 @@ import { puppet, rest, dt, wrapDegrees } from "./rig.js";
 import { stage } from "./view.js";
 import { study } from "./motion.js";
 const $ = (id) => document.getElementById(id);
-if (
-  location.origin === "http://127.0.0.1:5193" &&
-  new URLSearchParams(location.search).get("gnm") === "1"
-) {
-  $("faceMode").add(new Option("GNM Edge", "gnm", true, true), 2);
+const localOrigin = "http://127.0.0.1:5193";
+const localStudio = location.origin === localOrigin;
+const initial = new URLSearchParams(location.search);
+const faceSelect = $("faceMode");
+if (!localStudio)
+  faceSelect.querySelector('[value="gnm"]').textContent = "GNM Edge · local";
+if (initial.get("gnm") === "1") {
+  if (localStudio) faceSelect.value = "gnm";
+  else $("gnmHint").hidden = false;
 }
+let lastFaceMode = faceSelect.value;
+function localLink() {
+  const url = new URL(localOrigin);
+  const clip = new URL(location.href).searchParams.get("clip");
+  url.searchParams.set("gnm", "1");
+  if (clip) {
+    url.searchParams.set("clip", clip);
+    if (paused && mode === "file")
+      url.searchParams.set("at", video.currentTime.toFixed(3));
+  }
+  if (lab.active) url.searchParams.set("lab", "face");
+  url.searchParams.set("character", $("character").value);
+  url.searchParams.set("focus", $("focus").value);
+  $("localGNM").href = url.href;
+}
+$("localGNM").onclick = localLink;
+faceSelect.onchange = () => {
+  const gnm = faceSelect.value === "gnm";
+  $("gnmHint").hidden = !gnm || localStudio;
+  if (gnm && !localStudio) {
+    faceSelect.value = lastFaceMode;
+    localLink();
+    return;
+  }
+  lastFaceMode = faceSelect.value;
+  const url = new URL(location.href);
+  if (gnm) url.searchParams.set("gnm", "1");
+  else url.searchParams.delete("gnm");
+  window.history.replaceState(null, "", url);
+  if (paused && !sample) $("clipTime").oninput();
+};
 const icons = () =>
   createIcons({
     icons: {
@@ -159,9 +194,7 @@ const anchor = portraitAnchor();
 let handContact;
 const idle = idleMotion();
 const supportedPortrait = () =>
-  mode !== "demo" &&
-  (portrait || lab.active) &&
-  $("portraitMode").value !== "follow";
+  mode !== "demo" && portrait && $("portraitMode").value !== "follow";
 $("portraitMode").onchange = () => {
   anchor.reset();
   if (lastOverlay) drawOverlay(lastOverlay);
@@ -269,7 +302,7 @@ let drawnTime = -1,
   drawnImage;
 function showSource() {
   const active =
-    lab.active && $("compare").value === "source" && mode !== "demo";
+    lab.comparing && $("compare").value === "source" && mode !== "demo";
   sourceView.hidden = !active;
   if (!active) return;
   const replay = take.playing && mode === "file";
@@ -319,7 +352,7 @@ function showSource() {
 // Scrubbing back through a take should reuse what playback actually saw.
 const sourceFrames = [];
 function trackingMode() {
-  return [$("handsMode").value, $("faceMode").value, lab.active].join("/");
+  return [$("handsMode").value, faceSelect.value, $("focus").value].join("/");
 }
 function previewSamples(target, direction) {
   return [0.48, 0.4, 0.32, 0.24, 0.16, 0.08]
@@ -515,7 +548,7 @@ function issue(msg) {
 let sourceChange = 0;
 async function source(type, file, film = "", entry = null) {
   sourceChange++;
-  // Keep the original Face Lab presets in face-only mode even from search.
+  // Preserve the quick-study selection when opening a catalog item.
   if (entry)
     film = Object.keys(films).find((k) => films[k][0] === entry.id) || "";
   $("film").value = film;
@@ -537,6 +570,7 @@ async function source(type, file, film = "", entry = null) {
   if (film || entry) locationUrl.searchParams.set("clip", entry?.id || film);
   else locationUrl.searchParams.delete("clip");
   window.history.replaceState(null, "", locationUrl);
+  if (!$("gnmHint").hidden) localLink();
 
   stop();
   mode = type;
@@ -545,7 +579,7 @@ async function source(type, file, film = "", entry = null) {
   if (type === "demo" && compare.value === "source") compare.value = "single";
   if ((film || entry) && lab.active && !compare.dataset.chosen)
     compare.value = "source";
-  if (lab.active) compare.onchange();
+  if (lab.comparing) compare.onchange();
   sample = file === example;
   $("monitor").classList.toggle("sample", sample);
   $("stance").textContent =
@@ -629,6 +663,23 @@ async function source(type, file, film = "", entry = null) {
       if (data.ready) {
         ready = true;
         updateTake();
+        if (
+          mode === "file" &&
+          initial.has("at") &&
+          initial.get("clip") ===
+            new URL(location.href).searchParams.get("clip")
+        ) {
+          const at = Number(initial.get("at"));
+          initial.delete("at");
+          const url = new URL(location.href);
+          url.searchParams.delete("at");
+          window.history.replaceState(null, "", url);
+          if (Number.isFinite(at) && at >= 0) {
+            displaySourceTime();
+            $("clipTime").value = String(at);
+            $("clipTime").oninput();
+          }
+        }
         return;
       }
       busy = false;
@@ -732,7 +783,7 @@ function processFrame(data, display = true) {
     if (solved.travel && !portrait)
       travel.observe(data.image, data.pose, data.aspect, data.mediaTime);
     else travel.resetContact();
-    if ((portrait && solved.portrait) || lab.active) {
+    if (portrait && solved.portrait) {
       $("portraitSignal").textContent =
         anchor.apply(
           solved,
@@ -802,28 +853,28 @@ function drawOverlay(data) {
       for (const x of [left, right])
         c.fillRect(x * width - size, y * height - size, 2 * size, 2 * size);
   }
-  if (lab.active && data.face?.mesh) {
+  if (lab.inspect && data.face?.mesh) {
     const m = data.face.gnm ?? data.face.mesh;
     c.fillStyle = "#a9f7dfca";
     const r = Math.max(1.1 / zoom, height * 0.0013);
     for (let i = 0; i < m.length; i += 3)
       c.fillRect(m[i] * width - r, m[i + 1] * height - r, r * 2, r * 2);
-    if (data.face.gnm) return;
-    c.strokeStyle = "#ffe694";
-    c.lineWidth = 1.5 / zoom;
-    for (const path of [
-      [33, 160, 159, 158, 133, 153, 145, 144, 33],
-      [362, 385, 386, 387, 263, 373, 374, 380, 362],
-      [61, 37, 0, 267, 291, 314, 17, 84, 61],
-      [78, 13, 308, 14, 78],
-      [70, 105, 107],
-      [336, 334, 300],
-    ]) {
-      c.beginPath();
-      for (const i of path) c.lineTo(m[3 * i] * width, m[3 * i + 1] * height);
-      c.stroke();
+    if (!data.face.gnm) {
+      c.strokeStyle = "#ffe694";
+      c.lineWidth = 1.5 / zoom;
+      for (const path of [
+        [33, 160, 159, 158, 133, 153, 145, 144, 33],
+        [362, 385, 386, 387, 263, 373, 374, 380, 362],
+        [61, 37, 0, 267, 291, 314, 17, 84, 61],
+        [78, 13, 308, 14, 78],
+        [70, 105, 107],
+        [336, 334, 300],
+      ]) {
+        c.beginPath();
+        for (const i of path) c.lineTo(m[3 * i] * width, m[3 * i + 1] * height);
+        c.stroke();
+      }
     }
-    return;
   }
   for (const h of data.hands || []) {
     c.strokeStyle = "#53caff";
@@ -1011,11 +1062,7 @@ async function detect(now, preview = false) {
         finalPreview: preview && sourceImage === video,
         recoverPose: mode === "file" && (preview || travel.calibrated),
         epoch: frameEpoch,
-        faceOnly:
-          lab.active &&
-          !!$("film").value &&
-          $("faceMode").value !== "off" &&
-          lastOverlay?.faceSource !== "checking new face",
+        focus: $("focus").value,
         handsMode: $("handsMode").value,
         faceMode: $("faceMode").value,
       },
@@ -1112,6 +1159,7 @@ async function run() {
       notice("Could not load character. SOMA is still available.");
     } finally {
       picker.disabled = presetPicker.disabled = false;
+      syncTools();
     }
   };
   $("expressions").onclick = () => {
@@ -1122,7 +1170,36 @@ async function run() {
       .find((el) => el.textContent === "Face")
       .click();
   };
-  $("focus").onchange = () => view.focus($("focus").value);
+  function syncTools() {
+    const focus = $("focus").value;
+    lab.inspect = lab.active || focus === "face";
+    lab.comparing =
+      lab.inspect && ["portrait", "female"].includes($("character").value);
+    $("labPanel").hidden = !lab.inspect;
+    $("compare").parentElement.hidden = !lab.comparing;
+    $("humanPreset").parentElement.hidden = !lab.active;
+    $("studioSolve").parentElement.hidden =
+      lab.active || $("character").value === "soma";
+    $("panes").hidden =
+      !lab.comparing || (!lab.active && $("compare").value === "single");
+    document.body.classList.toggle("face-focus", lab.inspect);
+    if (lastOverlay) drawOverlay(lastOverlay);
+  }
+  $("focus").onchange = () => {
+    const focus = $("focus").value;
+    view.focus(focus);
+    const group =
+      focus === "face"
+        ? "Face"
+        : focus === "L" || focus === "R"
+          ? "Hands"
+          : "Motion";
+    if (!lab.active)
+      Array.from($("controlTabs").children)
+        .find((b) => b.textContent === group)
+        ?.click();
+    syncTools();
+  };
   $("home").onclick = () => view.home();
   $("side").onclick = () => view.home(true);
   $("bones").onclick = () => {
@@ -1157,7 +1234,7 @@ async function run() {
     updateTake();
     if (active) $("compare").onchange();
     document.body.classList.toggle("lab-active", active);
-    $("panes").hidden = $("labPanel").hidden = !active;
+    syncTools();
     for (const id of ["faceTab", "studioTab"]) {
       const on = active === (id === "faceTab");
       $(id).classList.toggle("on", on);
@@ -1177,9 +1254,9 @@ async function run() {
         : prior.character;
       await $("character").onchange();
       $("focus").value = prior.focus;
-      group(prior.group);
     }
     $("focus").onchange();
+    if (!active) group(prior.group);
     if (mode === "demo") $("faceQuality").textContent = "Expression study";
     if (lastOverlay) drawOverlay(lastOverlay);
     const url = new URL(location.href);
@@ -1200,6 +1277,7 @@ async function run() {
         notice("Iris unavailable.");
       }
     }
+    syncTools();
     $("panes").classList.toggle("single", $("compare").value === "single");
     $("paneLeft").querySelector("span").textContent =
       { soma: "SOMA", iris: "Iris", source: "Source" }[$("compare").value] ||
@@ -1415,7 +1493,7 @@ async function run() {
         ctx.stroke();
       }
     }
-    const close = mode !== "demo" && (lab.active || !!portrait);
+    const close = mode !== "demo" && !!portrait;
     const enabled = mode !== "demo" && !close && $("travel").checked;
     $("travelInfo").hidden = !enabled;
     $("travel").disabled = close;
@@ -1442,12 +1520,11 @@ async function run() {
         (take.playing ? lastOverlay.time : now) - lastGood < 500)
         ? travel.support(mirror, lastOverlay.aspect, view.feet.states)
         : null;
-    $("portraitControls").hidden = !(close || (lab.active && mode !== "demo"));
+    $("portraitControls").hidden = !close;
     motion.steady = supportedPortrait() || (mode === "demo" && lab.active);
     motion.portrait = close;
     motion.upperBody =
       close &&
-      !lab.active &&
       lastOverlay?.image
         ?.slice(23, 25)
         .every((v) => v.visibility > 0.6 && v.y < 1);
@@ -1456,7 +1533,7 @@ async function run() {
     motion.revision = revision;
     motion.held = held || paused;
     motion.trails = !close && mode !== "demo" && $("trails").checked;
-    if ($("character").value !== "soma")
+    if ($("character").value !== "soma" || lab.inspect)
       motion.lab = lab.draw(pose, mode === "demo", mirror, now);
     if (mode !== "demo" && !manual) idle.applyFace(motion.lab);
     showSource();
@@ -1517,8 +1594,16 @@ async function run() {
     requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);
+  if (["portrait", "female", "iris"].includes(initial.get("character"))) {
+    $("character").value = initial.get("character");
+    await $("character").onchange();
+  }
   if (new URLSearchParams(location.search).get("lab") === "face") {
     await workspace(true);
+  }
+  if ([...$("focus").options].some((o) => o.value === initial.get("focus"))) {
+    $("focus").value = initial.get("focus");
+    $("focus").onchange();
   }
   const clip = new URLSearchParams(location.search).get("clip");
   if (!clip) return;

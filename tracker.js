@@ -391,9 +391,7 @@ self.onmessage = async ({ data }) => {
         if (model) await model.setOptions({ runningMode: "VIDEO" });
     }
 
-    let r = data.faceOnly
-      ? { landmarks: [], worldLandmarks: [] }
-      : bodyPose(data);
+    const r = bodyPose(data);
     let face = null;
     const pose = r.landmarks[0],
       img = data.image;
@@ -405,7 +403,8 @@ self.onmessage = async ({ data }) => {
       );
     const tryFace =
       data.faceMode !== "off" &&
-      (data.faceMode === "full" ||
+      (data.focus === "face" ||
+        data.faceMode === "full" ||
         data.faceMode === "gnm" ||
         !pose ||
         pose[0].visibility < 0.5 ||
@@ -442,10 +441,11 @@ self.onmessage = async ({ data }) => {
         console.warn("Face unavailable", err);
       }
     }
-    if (data.faceOnly && !face) r = bodyPose(data);
+
     const gnmStatus =
       face && data.faceMode === "gnm" ? await gnmLandmarks(img, face) : null;
-    const source = data.faceOnly ? "off" : handMode(data.handsMode, pose, img);
+    const source = handMode(data.handsMode, pose, img);
+    const handFocus = data.focus === "L" || data.focus === "R";
     if (source !== lastSource || data.epoch !== lastEpoch) {
       fallback = false;
       lastHands = [];
@@ -456,7 +456,7 @@ self.onmessage = async ({ data }) => {
     if (
       handDetector &&
       source !== "off" &&
-      data.time - handsAt >= (source === "full" ? 30 : 48)
+      data.time - handsAt >= (handFocus ? 16 : source === "full" ? 30 : 48)
     ) {
       try {
         fallback = false;
@@ -486,8 +486,7 @@ self.onmessage = async ({ data }) => {
     let outline = null;
     if (
       face &&
-      (data.faceOnly ||
-        !pose ||
+      (!pose ||
         pose[23].visibility < 0.55 ||
         pose[24].visibility < 0.55 ||
         pose[23].y > 1 ||
