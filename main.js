@@ -1,7 +1,7 @@
 import { handStudies } from "./asl.js";
 import { base, loadCatalog, videoPicker } from "./library.js";
 import { labSession } from "./face-lab.js";
-import { faceContinuity, measureFace } from "./face-solve.js";
+import { faceContinuity } from "./face-solve.js";
 import { calibratedFace } from "./channels.js";
 import { Take, limit, framing } from "./take.js";
 import { idleMotion } from "./idle.js";
@@ -38,6 +38,7 @@ if (initial.get("gnm") === "1") {
   if (localStudio) faceSelect.value = "gnm";
   else $("gnmHint").hidden = false;
 }
+$("gnmControls").hidden = faceSelect.value !== "gnm";
 let lastFaceMode = faceSelect.value;
 function localLink() {
   const url = new URL(localOrigin);
@@ -62,6 +63,7 @@ faceSelect.onchange = () => {
     localLink();
     return;
   }
+  $("gnmControls").hidden = !gnm;
   lastFaceMode = faceSelect.value;
   const url = new URL(location.href);
   if (gnm) url.searchParams.set("gnm", "1");
@@ -718,7 +720,7 @@ async function source(type, file, film = "", entry = null) {
         video.play().catch(() => {});
       }
 
-      if (data.face) data.measurement = measureFace(data);
+      lab.measure(data);
       if (mode === "file" && !sample) {
         sourceFrames.push({ ...data, modeKey: trackingMode() });
         if (sourceFrames.length > 480) sourceFrames.shift();

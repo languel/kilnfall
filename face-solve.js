@@ -7,7 +7,7 @@ const sides = ["Left", "Right"];
 
 // Google GLR Edge XXS v4 output slots, not GNM vertex IDs. Work in
 // pixels so the crop aspect, head roll and the two model scales cancel.
-function blendGNM(metrics, face, width, height, pixels) {
+function blendGNM(metrics, face, width, height, pixels, strength) {
   const g = face.gnm;
   if (g?.length !== 729 * 3) return;
   const x = (i) => g[i * 3] * width,
@@ -39,7 +39,7 @@ function blendGNM(metrics, face, width, height, pixels) {
     metrics[key] = mix(
       metrics[key],
       value,
-      0.85 * unit((0.045 - sigma) / 0.03),
+      strength * unit((0.045 - sigma) / 0.03),
     );
   }
   for (const [side, a, b, u, l] of [
@@ -70,7 +70,7 @@ function blendGNM(metrics, face, width, height, pixels) {
 
 // Use the outer eye corners as a local ruler. Project features into a head
 // frame so a roll, a zoom or a slight nod doesn't read as a new expression.
-export function measureFace({ face, aspect, height }) {
+export function measureFace({ face, aspect, height }, gnm = 0.85) {
   const mesh = face?.mesh;
   if (!mesh || mesh.length < 478 * 3) return null;
   const v = (i) =>
@@ -102,7 +102,8 @@ export function measureFace({ face, aspect, height }) {
     metrics["irisX" + side] = (X(iris) - (X(a) + X(b)) / 2) / eye;
     metrics["irisY" + side] = (Y(iris) - (Y(upper) + Y(lower)) / 2) / eye;
   }
-  if (face.gnm) blendGNM(metrics, face, aspect * height, height, pixels);
+  if (face.gnm && gnm > 0)
+    blendGNM(metrics, face, aspect * height, height, pixels, unit(gnm));
   let visible = 0;
   for (let i = 0; i < mesh.length; i += 3)
     if (mesh[i] >= 0 && mesh[i] <= 1 && mesh[i + 1] >= 0 && mesh[i + 1] <= 1)
@@ -161,6 +162,19 @@ export function refine(
     const gap = unit((m.gap - (n?.gap ?? 0.005)) / 0.31);
     const drop = n ? unit((m.chin - n.chin) / 0.21) : gap;
     const missed = unit((gap - s.jawOpen - 0.1) / 0.25) * evidence;
+    // A compressed lip line can score as a strong bilateral smile even
+    // when the corners barely rise. Use the weaker side to retain winks
+    // and asymmetric expressions. Open vowels use the gap correction.
+    const closed = 1 - unit(gap / 0.22);
+    const bilateral = Math.min(s.mouthSmileLeft, s.mouthSmileRight);
+    const cornerRise = Math.max(
+      m.cornerLeft - (n?.cornerLeft ?? 0),
+      m.cornerRight - (n?.cornerRight ?? 0),
+    );
+    const flat =
+      closed *
+      unit((0.055 - cornerRise) / 0.038) *
+      unit((bilateral - 0.18) / 0.28);
     s.jawOpen = mix(s.jawOpen, 0.68 * gap + 0.32 * drop, 0.56 * evidence);
     if (n) {
       const shift = (m.jawX - n.jawX) / 0.071;
@@ -194,6 +208,7 @@ export function refine(
       // Keep lifted corners when the lip landmarks independently agree.
       s[k] *= 1 - 0.55 * missed * (1 - rise);
       s[k] += evidence * (1 - s[k]) * lift;
+      s[k] *= 1 - 0.52 * flat * evidence;
       if (!n) continue;
       const brow = (m["brow" + side] - n["brow" + side]) / 0.09;
       const smile = (delta(side) - dropAtLips) / 0.11;
@@ -292,8 +307,8 @@ export function faceFilter() {
       raw,
       measurement,
       neutral,
-      options.geometry,
-      options.coupling,
+      (options.geometry ?? 1) * (options.corrections ?? 1),
+      (options.coupling ?? 1) * (options.corrections ?? 1),
     );
     const quality = measurement?.quality ?? 0;
 

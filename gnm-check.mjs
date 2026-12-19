@@ -29,6 +29,32 @@ try {
       }
     };
   });
+  await page.goto(
+    "http://127.0.0.1:5193/?character=portrait&focus=face&gnm=1&clip=asl-flat-palm&at=2.2",
+  );
+  await expect(page.locator("#signal")).toHaveText("Frame tracked", {
+    timeout: 25000,
+  });
+  await expect(page.locator("#faceQuality")).toContainText("729 points");
+  await page.locator("#corrections").fill("0");
+  await expect
+    .poll(() =>
+      page
+        .locator('[data-key="mouthSmileLeft"]')
+        .evaluate(
+          (el) =>
+            el.querySelector("i").style.width ===
+            el.querySelector("b").style.width,
+        ),
+    )
+    .toBe(true);
+  await page.click("#neutral");
+  await page.locator("#gnmWeight").fill("0");
+  await expect(page.locator("#calibration")).toContainText("Calibrated");
+  await page.locator("#gnmWeight").fill("100");
+  await expect(page.locator("#neutral")).toHaveText("Reset neutral face");
+  await expect(page.locator("#clipPosition")).toContainText("2.2 /");
+  console.log("Paused corrections, GNM influence and calibration passed");
   for (const clip of ["speech", "wink"]) {
     await page.goto("http://127.0.0.1:5193/?lab=face&gnm=1&clip=" + clip);
     for (const mode of ["gnm", "auto"]) {

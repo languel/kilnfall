@@ -278,6 +278,9 @@ for (const [slot, id] of [
   g.set([mesh[id * 3], mesh[id * 3 + 1], 1], slot * 3);
 g[233 * 3 + 1] += 0.08;
 const measured = measureFace(edge).metrics;
+assert.deepEqual(measureFace(edge, 0), sample.measurement);
+assert.ok(measureFace(edge, 0.4).metrics.gap < measured.gap);
+assert.ok(measureFace(edge, 1).metrics.gap > measured.gap);
 assert.ok(
   measured.gap > 0.15 && measured.lidLeft < 0.08 && measured.lidRight > 0.35,
 );
@@ -312,4 +315,44 @@ import { rest } from "./rig.js";
   console.log(
     "Visible lip gap overrides weak jaw evidence without suppressing unmeasured smiles",
   );
+}
+
+// Closed mouth with little corner rise, as in Flat palm at 2.2 s.
+{
+  const scores = {
+    jawOpen: 0.02,
+    mouthSmileLeft: 0.63,
+    mouthSmileRight: 0.6,
+    mouthPressLeft: 0.27,
+  };
+  const measurement = {
+    quality: 1,
+    metrics: {
+      ...sample.measurement.metrics,
+      gap: 0.003,
+      cornerLeft: 0.003,
+      cornerRight: 0.027,
+    },
+  };
+  const data = { time: 0, face: { scores }, measurement };
+  const direct = faceFilter()(data, null, {
+    geometry: 0.85,
+    coupling: 0.85,
+    corrections: 0,
+  });
+  assert.equal(direct.solved.mouthSmileLeft, scores.mouthSmileLeft);
+  assert.equal(direct.solved.jawOpen, scores.jawOpen);
+  const solved = faceFilter()(data, null, {
+    geometry: 0.85,
+    coupling: 0.85,
+    corrections: 1,
+  });
+  assert.ok(
+    solved.solved.mouthSmileLeft < 0.6 && solved.solved.mouthSmileRight < 0.6,
+  );
+  const lifted = {
+    ...measurement,
+    metrics: { ...measurement.metrics, cornerLeft: 0.08, cornerRight: 0.08 },
+  };
+  assert.ok(refine(scores, lifted, null).mouthSmileLeft > 0.7);
 }

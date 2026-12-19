@@ -151,6 +151,10 @@ function buildFace(g) {
       mouth,
       ring: mask(0, -21, 40, 17),
       corner,
+      // Distribute a closed smile along the lip seam. A smooth arc
+      // has a flat tangent at the philtrum and no crease at the centre.
+      arc:
+        mask(0, -21, 43, 15) * (2.1 + 3.6 * T.MathUtils.smoothstep(x, 6, 29)),
       cheek,
       lip,
       crease,
@@ -247,7 +251,7 @@ function buildFace(g) {
         let dy =
           corner *
             unit(x / 14) *
-            ((7.6 - 1.1 * parted) * smile - 6 * frown + 1.1 * dimple) +
+            (6.5 * parted * smile - 6 * frown + 1.1 * dimple) +
           cheek * 5 * cheekUp +
           low * (1.4 * cheekUp + 1.9 * squint);
         let dz =
@@ -268,6 +272,7 @@ function buildFace(g) {
             (3.4 * upperUp * (1 - 0.38 * pull) + 2.35 * parted * pull) / 3.6,
           );
         dy +=
+          a.arc * pull * (1 - parted) +
           mouth * pull * 0.35 +
           lip *
             ((jaw - 0.5) * 1.43 +

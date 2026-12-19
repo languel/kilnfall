@@ -11,6 +11,8 @@ import { settings } from "./controls.js";
 
 const $ = (id) => document.getElementById(id);
 const controls = () => ({
+  gnm: +$("gnmWeight").value / 100,
+  corrections: +$("corrections").value / 100,
   geometry: +$("landmarkMix").value / 100,
   coupling: +$("coupling").value / 100,
 });
@@ -23,11 +25,21 @@ const scaled = (scores) => {
   );
 };
 
+// Recompute from stored samples, including paused frames and take exports.
+// Never blend a new weight into an already blended measurement.
+function remeasure(data, gnm = 0.85) {
+  if (!data.face) return;
+  if (data.measurement && (!data.face.gnm || data.gnmWeight === gnm)) return;
+  data.measurement = measureFace(data, gnm);
+  data.gnmWeight = gnm;
+}
 export function renderCurves(frames, neutral, options, mirror) {
   const step = faceFilter();
   let head = [0, 0, 0];
   return frames.map(({ data, at }) => {
-    const pair = step({ ...data, time: at * 1000 }, neutral, options);
+    const frame = { ...data, time: at * 1000 };
+    remeasure(frame, options.gnm);
+    const pair = step(frame, neutral, options);
     if (data.face) head = headAngles(data.face.matrix, mirror);
     return {
       at,
@@ -50,7 +62,8 @@ function download(name, mime, content) {
 }
 
 export function labSession(take) {
-  let neutral = null,
+  let calibration = [],
+    neutral = null,
     step = faceFilter(),
     recent = [],
     pair,
@@ -60,6 +73,9 @@ export function labSession(take) {
     active: false,
     inspect: false,
     comparing: false,
+    measure(data) {
+      remeasure(data, controls().gnm);
+    },
     get blinks() {
       if (!pair) return {};
       const { eyeBlinkLeft, eyeBlinkRight } = pair.solved;
@@ -72,11 +88,14 @@ export function labSession(take) {
       step = faceFilter();
       pair = latest = null;
       recent = [];
-      if (clear) neutral = null;
+      if (clear) {
+        neutral = null;
+        calibration = [];
+      }
       refresh();
     },
     frame(data) {
-      if (data.face && !data.measurement) data.measurement = measureFace(data);
+      state.measure(data);
       if (take.playing)
         data = { ...data, time: take.frames[take.cursor - 1].at * 1000 };
       latest = data;
@@ -101,7 +120,13 @@ export function labSession(take) {
       let raw, solved;
       if (demo) {
         raw = Object.fromEntries(channels.map((k) => [k, pose["face_" + k]]));
-        solved = refine(raw, null, null, 0, controls().coupling);
+        solved = refine(
+          raw,
+          null,
+          null,
+          0,
+          controls().coupling * controls().corrections,
+        );
       } else if (pair) {
         raw = orientScores(pair.raw, mirror);
         solved = orientScores(pair.solved, mirror);
@@ -119,7 +144,7 @@ export function labSession(take) {
         }
       }
       return {
-        coupling: controls().coupling,
+        coupling: controls().coupling * controls().corrections,
         mode: state.comparing ? $("compare").value : "studio",
         raw: poseScores(raw),
         solved: poseScores(solved),
@@ -133,6 +158,7 @@ export function labSession(take) {
     if (take.playing) {
       for (let i = 0; i < take.cursor; i++) {
         const { data, at } = take.frames[i];
+        remeasure(data, options.gnm);
 
         pair = step({ ...data, time: at * 1000 }, neutral, options);
       }
@@ -156,15 +182,21 @@ export function labSession(take) {
       : "Record and loop a face to export.";
   }
   $("neutral").onclick = () => {
-    neutral = neutral ? null : neutralReference(recent);
+    calibration = neutral ? [] : recent.slice();
+    neutral = neutralReference(calibration);
     rebuild();
     refresh();
   };
-  for (const id of ["landmarkMix", "coupling"]) {
+  for (const id of ["gnmWeight", "corrections", "landmarkMix", "coupling"]) {
     const input = $(id);
     input.oninput = () => {
       $(id + "Value").textContent = input.value + "%";
       input.style.setProperty("--at", input.value + "%");
+      if (id === "gnmWeight" && latest) {
+        const gnm = controls().gnm;
+        for (const frame of [...calibration, ...recent]) remeasure(frame, gnm);
+        if (neutral) neutral = neutralReference(calibration);
+      }
       if (latest) rebuild();
     };
     input.oninput();

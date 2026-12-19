@@ -255,6 +255,14 @@
                 >Setup ↗</a
               >
             </div>
+            <div id="gnmControls" hidden>
+              <label
+                for="gnmWeight"
+                title="Blend reliable GNM eye and lip landmarks into MediaPipe measurements. Zero uses only MediaPipe measurements. Choose Auto to stop GNM inference."
+                >GNM influence<output id="gnmWeightValue">85%</output></label
+              >
+              <input type="range" id="gnmWeight" min="0" max="100" value="85" />
+            </div>
             <div id="featuresStatus"></div>
             <div
               id="fingerStatus"
@@ -355,6 +363,14 @@
             Expression study
           </div>
           <div id="calibration" class="labNote"></div>
+          <label
+            for="corrections"
+            title="Scale both landmark influence and expression coupling. Zero uses the direct scores with calibration, smoothing and blink protection."
+            >Expression corrections<output id="correctionsValue"
+              >100%</output
+            ></label
+          >
+          <input type="range" id="corrections" min="0" max="100" value="100" />
           <label
             for="landmarkMix"
             title="Blend measured eyelid, brow, gaze and mouth movement with the face model’s expression scores. Calibrate at rest for personalized ranges."

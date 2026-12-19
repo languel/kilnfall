@@ -70,6 +70,8 @@ Open [Face lab](https://languel.github.io/kilnfall/?lab=face) to compare two res
 
 The curve monitor shows selected channels before controller gains. When the face disappears during playback, Face lab uses the nose and ears from body tracking for head orientation. Without reliable landmarks, the affected joints briefly hold, then ease toward rest with subtle breathing, small head movements and paired blinks. Hidden arms have a longer grace period for gestures. Pause and Hold pose stop the idle clock. The Direct comparison and exported landmark data remain observation-based. A large change in scale, position or orientation must persist for 350 ms before another face can take over. Similar-looking shots can still switch inadvertently. Single-camera depth and gaze are estimates. Extreme expressions can still cause lip or eyelid intersections.
 
+**Expression corrections** scales Landmark influence and Expression coupling together. At zero, the solved curves follow calibrated direct scores with smoothing and blink protection. The character’s own joint limits, skin deformation and gain settings still apply. The control works on paused frames, loops and exports.
+
 ### Unreal interchange
 
 During a loop, **Unreal CSV** downloads the solved, mirrored-as-displayed expression curves with controller gains. Enable Epic’s [Live Link Face Importer](https://dev.epicgames.com/documentation/en-us/unreal-engine/API/PluginIndex/LiveLinkFaceImporter) in Unreal, restart the editor if prompted, then import the CSV in the Content Browser. The result is a Level Sequence with a Live Link track. A target character still needs a compatible subject and curve mapping.
@@ -154,6 +156,8 @@ uv pip install --python ../GNM/.venv/bin/python -e '../GNM[predict]'
 ```
 
 Run `npm run dev` in another terminal after the usual studio setup. Open [speech](http://127.0.0.1:5193/?lab=face&gnm=1&clip=speech) or [wink](http://127.0.0.1:5193/?lab=face&gnm=1&clip=wink). Switch **Face → Auto** for the baseline. For a clean comparison, clear any neutral calibration before switching. Choose **Face → GNM Edge** in either workspace on the local studio. MediaPipe Auto is the default. On GitHub Pages, choose **GNM Edge · local** and follow **Open locally** to carry the library clip, paused time, character and framing to the local studio. Local files and camera streams stay in their original tab. While selected, it sends 448 × 448 face crops to the local Python process on port 5195. The service keeps no recordings. Small crops, timeouts and service failures fall back to MediaPipe. Stop the service with Ctrl+C.
+
+With GNM Edge selected, **GNM influence** sets the maximum contribution of reliable GNM eye and lip measurements. At zero, the solver uses MediaPipe geometry. GNM still runs so you can compare the same captured frame. Choose Auto to stop GNM processing.
 
 Run `node gnm-check.mjs` with Chrome and both services running to measure worker latency on the two clips and test offline fallback. The measurements exclude rendering. Peak differences describe signal range, not tracking accuracy.
 
