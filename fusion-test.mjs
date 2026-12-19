@@ -214,3 +214,26 @@ for (const mirror of [false, true]) {
   for (const d of [-20, -55, -70, -89, -61, -31, 0]) turn(d);
   assert.ok(Math.abs(prior.pelvisYaw - (mirror ? -360 : 360)) < 1);
 }
+
+// Both selfie labels disagree with the clearly separated ASL wrists.
+const palms = structuredClone(image);
+Object.assign(palms[15], { x: 0.6, y: 0.76, visibility: 0.97 });
+Object.assign(palms[16], { x: 0.41, y: 0.61, visibility: 0.98 });
+const high = hand(0.35, "Right"),
+  low = hand(0.66, "Left");
+high.wrist.y = 0.64;
+low.wrist.y = 0.76;
+assert.deepEqual(
+  associate(
+    palms,
+    palms,
+    [high, low],
+    1,
+    [
+      { ...high.wrist, time: 10 },
+      { ...low.wrist, time: 10 },
+    ],
+    90,
+  ),
+  [low, high],
+);

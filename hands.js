@@ -1,3 +1,4 @@
+import { handContacts, limitDigit } from "./hand-constraints.js";
 import {
   measureDigits,
   digitRotations,
@@ -196,10 +197,42 @@ export function handRig(bind, pelvis = new Q()) {
       new V(...["x", "y", "z"].map((a) => p[s + name + a])).applyQuaternion(
         pelvis,
       );
+    const frame = palmFrame(
+      bind[wrist],
+      bind[wrist + 6],
+      bind[wrist + 11],
+      bind[wrist + 21],
+      sign,
+    );
+    const contact = handContacts(bind, wrist);
+    const digits = [1, 6, 11, 16, 21].map((base, k) =>
+      digitRotations(frame, bind.slice(wrist + base, wrist + base + 4), k),
+    );
+    const open = digits.map((orient, k) =>
+      [0, 1, 2].map((m) =>
+        orient(
+          m,
+          {
+            Base: k ? 0 : 26 * rad,
+            Spread: rad * [37, 9, 1, -6, -15][k],
+            Middle: 0,
+            Tip: 0,
+          },
+          "",
+        ),
+      ),
+    );
+    const rotations = open.map((row) => row.map((r) => r.clone()));
     joints.set(wrist, (q, p, c) => {
       q.multiply(neutral);
-      const swing = vector(p, "swing"),
-        amount = (swing.length() * c.wrist) / 100;
+      const swing = vector(p, "swing").projectOnPlane(
+        direction.clone().applyQuaternion(q),
+      );
+      // Constrain side bend more than palm flexion. Twist is solved separately.
+      const lateral = swing.dot(frame.inside.clone().applyQuaternion(q));
+      const flex = swing.dot(frame.side.clone().applyQuaternion(q));
+      const ellipse = Math.hypot(lateral / (24 * rad), flex / (44 * rad));
+      const amount = (swing.length() * c.wrist) / (100 * Math.max(1, ellipse));
       if (amount > 0)
         q.premultiply(new Q().setFromAxisAngle(swing.normalize(), amount));
       const d = direction.clone().applyQuaternion(q);
@@ -219,58 +252,35 @@ export function handRig(bind, pelvis = new Q()) {
           ratio((measured.length() - 0.25) / 0.5);
         q.premultiply(new Q().setFromAxisAngle(d, roll));
       }
-    });
-    for (const [k, base] of [1, 6, 11, 16, 21].entries()) {
-      const orient = digitRotations(
-        palmFrame(
-          bind[wrist],
-          bind[wrist + 6],
-          bind[wrist + 11],
-          bind[wrist + 21],
-          sign,
-        ),
-        bind.slice(wrist + base, wrist + base + 4),
-        k,
-      );
-      const key = s + "finger" + k;
-      for (let m = 0; m < 3; m++) {
-        joints.set(wrist + base + m, (q, p, c) => {
-          const original = q.clone();
-          const mix = (c.gesture / 100) * p[s + "confidence"];
-          const bend = ratio(
-            (((1 - mix) * c.relax) / 100) * [0.58, 0.68, 0.88, 1.08, 1.24][k] +
-              mix * p[s + "finger" + k],
-          );
-          if (k === 0) {
-            // Oppose the thumb across the palm, then flex the two short segments.
-            const curlAxis = axis(1, 3)
-              .cross(thumbSide.clone().negate())
-              .normalize();
-            q.multiply(
-              new Q().setFromAxisAngle(curlAxis, rad * bend * [24, 18, 17][m]),
-            );
-          } else {
-            const open = (c.fan / 100) * (1 - bend);
-            // The bind mesh is already curled. Specify absolute joint angles
-            // in the palm frame instead of adding a second bend on top.
-            q.multiply(
-              orient(
-                m,
-                {
-                  Base: rad * bend * 62,
-                  Middle: rad * bend * 86,
-                  Tip: rad * bend * 54,
-                  Spread: rad * open * [0, 17, 4, -9, -22][k],
-                },
-                "",
-              ),
-            );
-          }
-          const detail = ((c.detail ?? 100) / 100) * mix * p[key + "Trust"];
-          if (detail > 0) q.slerp(original.multiply(orient(m, p, key)), detail);
-        });
+      const mix = (c.gesture / 100) * p[s + "confidence"];
+      for (const [k, orient] of digits.entries()) {
+        const key = s + "finger" + k;
+        const bend = ratio(
+          (((1 - mix) * c.relax) / 100) * [0.58, 0.68, 0.88, 1.08, 1.24][k] +
+            mix * p[key],
+        );
+        const values = {
+          Base: rad * (k ? bend * 62 : 24 + 22 * bend),
+          Middle: rad * bend * (k ? 86 : 24),
+          Tip: rad * bend * (k ? 54 : 22),
+          Spread:
+            rad *
+            (k
+              ? (c.fan / 100) * (1 - bend) * [0, 17, 4, -9, -22][k]
+              : 24 - 15 * bend),
+        };
+        const detail = ((c.detail ?? 100) / 100) * mix * p[key + "Trust"];
+        for (const part in values)
+          values[part] += detail * (p[key + part] - values[part]);
+        const limited = limitDigit(k, values);
+        for (let m = 0; m < 3; m++)
+          rotations[k][m].copy(orient(m, limited, ""));
       }
-    }
+      contact(rotations, open, (c.separation ?? 100) / 100);
+    });
+    for (const [k, base] of [1, 6, 11, 16, 21].entries())
+      for (let m = 0; m < 3; m++)
+        joints.set(wrist + base + m, (q) => q.multiply(rotations[k][m]));
   }
   return (i, b, parent, p, c) => {
     const rotate = joints.get(i);

@@ -150,6 +150,15 @@ const groups = {
       "Separates open fingers. Spread decreases automatically as fingers close.",
     ],
     [
+      "separation",
+      "Finger contact",
+      0,
+      100,
+      100,
+      "%",
+      "Separate fingers and steer wrists away from body contact. Lower for tighter pinches. Joint limits stay active.",
+    ],
+    [
       "wrist",
       "Wrist follow",
       0,

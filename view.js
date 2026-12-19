@@ -1,3 +1,4 @@
+import { handClearance } from "./hand-constraints.js";
 import { faceShapes, jawBone } from "./face.js";
 import { trailColors } from "./travel.js";
 import { handRig } from "./hands.js";
@@ -241,6 +242,7 @@ export async function stage(host, rig) {
     overlay.add(node);
     return node;
   });
+  const clearHands = handClearance(bind);
   const hands = handRig(bind, frame.pelvis.q),
     feet = footSolver();
   const tracks = trailColors.map((color) => {
@@ -390,6 +392,7 @@ export async function stage(host, rig) {
       }
       points[i].copy(bind[i]).applyQuaternion(b.quaternion).add(b.position);
     });
+    clearHands(bones, points, frame, settings.separation / 100);
     const portraitOn = human?.mesh.visible;
     const compareIris = portraitOn && lab?.mode === "iris" && iris;
     if (iris?.scene.visible || compareIris)

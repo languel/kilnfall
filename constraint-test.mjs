@@ -1,3 +1,8 @@
+import {
+  limitDigit,
+  segmentDistanceSq,
+  handClearance,
+} from "./hand-constraints.js";
 import assert from "node:assert/strict";
 import { Quaternion, Vector3 as V } from "three";
 import { footSolver } from "./feet.js";
@@ -56,7 +61,7 @@ const parents = read("skeleton.json").parents,
   metadata = read("soma_body.json");
 const bind = parents.map((_, i) => new V().fromArray(metadata.bind[i], 12));
 const fingers = handRig(bind);
-function render(curl) {
+function render(curl, pose = rest, separation = 100, clearance = false) {
   const bones = [],
     points = [];
   parents.forEach((p, i) => {
@@ -68,12 +73,31 @@ function render(curl) {
       position: parent.position.clone(),
       quaternion: parent.quaternion.clone(),
     };
-    fingers(i, b, parent, rest, { ...settings, relax: curl });
+    fingers(i, b, parent, pose, { ...settings, relax: curl, separation });
     bones.push(b);
     points.push(bind[i].clone().applyQuaternion(b.quaternion).add(b.position));
     if (p >= 0)
       close(points[i].distanceTo(points[p]), bind[i].distanceTo(bind[p]));
   });
+  if (clearance) {
+    // Place a synthetic chest surface against the left fingertips.
+    const center = points[28].clone();
+    const trunk = part(center.x, center.y - 0.12, center.z - 0.115);
+    handClearance(bind)(
+      bones,
+      points,
+      { torso: trunk, head: part(0, 3, 0) },
+      1,
+    );
+    parents.forEach((parent, i) => {
+      if (parent >= 0)
+        close(
+          points[i].distanceTo(points[parent]),
+          bind[i].distanceTo(bind[parent]),
+        );
+    });
+    assert.ok(points[28].z > center.z);
+  }
   return points;
 }
 const open = render(0),
@@ -84,6 +108,33 @@ for (const w of [14, 42]) {
     closed[w].distanceTo(closed[tip]) < open[w].distanceTo(open[tip]) - 0.025,
   );
 }
+render(0, rest, 100, true);
+const crooked = limitDigit(1, {
+  Base: 90 * rad,
+  Middle: 0,
+  Tip: 80 * rad,
+  Spread: 25 * rad,
+});
+assert.ok(crooked.Tip <= 13 * rad && crooked.Spread < 10 * rad);
+const crossed = { ...rest };
+for (const side of ["L", "R"]) {
+  crossed[side + "confidence"] = 1;
+  for (let k = 0; k < 5; k++) crossed[side + "finger" + k + "Trust"] = 1;
+  crossed[side + "finger1Spread"] = -25 * rad;
+  crossed[side + "finger2Spread"] = 25 * rad;
+}
+const unsafe = render(0, crossed, 0),
+  safe = render(0, crossed);
+for (const w of [14, 42]) {
+  const gap = (pts) =>
+    Math.sqrt(
+      segmentDistanceSq(pts[w + 6], pts[w + 9], pts[w + 11], pts[w + 14]),
+    );
+  assert.ok(gap(unsafe) < 0.01 && gap(safe) > 0.011);
+}
+console.log(
+  "Finger limits, bilateral contact, wrist clearance and length preservation passed",
+);
 const r = puppet(await load());
 try {
   const high = { ...rest, Llift: 177, Lroll: -90, Rlift: 177, Rroll: -90 };

@@ -48,12 +48,18 @@ export function associate(image, w, hands, aspect, history, time) {
     if (vis < 0.45 && continuity === null && sideWeight < 0.45) return 1;
     // If the wrist is clearly localized, favor the crop's source wrist
     // over an inconsistent selfie classification at the crossing.
+    // Crossed palms can invert both handedness labels. If the body can
+    // distinguish the wrists, let proximity outweigh the stale assignment.
+    const other = image[16 - i];
+    const separated = unit((d(a, other) / reach - 0.28) / 0.5);
+    const localized =
+      unit((vis - 0.55) / 0.35) * separated * unit((0.75 - proximity) / 0.45);
     const slotPenalty = h.slot != null && h.slot !== i ? 0.28 * vis : 0;
     return (
       slotPenalty +
       proximity * vis ** 2 * 0.95 +
-      side * sideWeight * 0.55 +
-      (continuity === null ? 0 : continuity * 0.47) +
+      side * sideWeight * (0.55 - 0.48 * localized) +
+      (continuity === null ? 0 : continuity * (0.47 - 0.32 * localized)) +
       (w[13 + i].visibility > 0.46
         ? Math.max(0, span - 1.12) * w[13 + i].visibility * 0.82
         : 0) +
