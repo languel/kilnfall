@@ -11,7 +11,7 @@ try {
   });
   page.on("pageerror", (e) => errors.push(e));
   await page.goto("http://127.0.0.1:5193");
-  await page.waitForSelector('#state:text("Running")');
+  await page.waitForSelector('#canvas canvas');
   const select = (name) =>
     page.getByRole("button", { name, exact: true }).click();
   const shot = (name) => page.screenshot({ path: name + ".png" });

@@ -11,7 +11,7 @@ try {
       console.log(m.text().slice(0, 250));
   });
   await page.goto(process.env.SITE_URL || "http://127.0.0.1:5193/");
-  await page.waitForSelector('#state:text("Running")');
+  await page.waitForSelector('#canvas canvas');
   await page.setInputFiles("#pick", process.env.TEST_VIDEO);
   await page.waitForTimeout(2300);
   await page.screenshot({ path: "portrait.png" });

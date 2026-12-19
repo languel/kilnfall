@@ -48,8 +48,8 @@ try {
     await page.waitForTimeout(450);
   }
   for (const preset of ["portrait", "female"]) {
-    await el("humanPreset").selectOption(preset);
-    await expect(el("humanPreset")).toBeEnabled();
+    await el("character").selectOption(preset);
+    await expect(el("character")).toBeEnabled();
     for (const [name, f] of Object.entries({ bite, round, open, closed })) {
       await el("scrub").fill(f.at.toFixed(3));
       await page.waitForTimeout(220);

@@ -8,30 +8,6 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
-    <header>
-      <svg
-        viewBox="0 0 36 36"
-        width="33"
-        fill="currentColor"
-        aria-hidden="true"
-      >
-        <path d="M1 3h9v30H1zm12 13L23 3h11L22 18l12 15H23L13 20z" /></svg
-      ><strong>Kilnfall</strong>
-      <nav class="tabs" id="workspace" aria-label="Workspace">
-        <button id="studioTab" aria-pressed="true" class="on">
-          Puppet studio
-        </button>
-        <button id="faceTab" aria-pressed="false">Face lab</button>
-      </nav>
-      <a
-        href="./NOTICE.txt"
-        style="margin-left: auto; font-size: 12px; color: inherit"
-        >Credits</a
-      >
-      <div class="status" style="margin-left: 16px">
-        <i></i><span id="state">Starting</span>
-      </div>
-    </header>
     <main>
       <section id="scene">
         <div id="canvas"></div>
@@ -336,15 +312,6 @@
           <h2>Face response</h2>
           <label
             class="labSelect"
-            title="Switch SOMA Human presets while keeping the same take and camera."
-            >SOMA Human
-            <select id="humanPreset">
-              <option value="portrait">Male</option>
-              <option value="female">Female</option>
-            </select>
-          </label>
-          <label
-            class="labSelect"
             title="Compare SOMA Human with its direct response, the original SOMA or Iris. Both panes share timing and camera position."
             >Compare
             <select id="compare">
@@ -384,8 +351,8 @@
           >
           <input type="range" id="coupling" min="0" max="100" value="85" />
           <label
-            title="Use solved curves on SOMA Human and Iris in Puppet studio."
-            >Apply to studio<input type="checkbox" id="studioSolve" checked
+            title="Apply the enhanced facial response to SOMA Human and Iris in single views."
+            >Use solved curves<input type="checkbox" id="studioSolve" checked
           /></label>
           <details open>
             <summary>Curve monitor</summary>

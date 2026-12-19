@@ -42,14 +42,14 @@ try {
     console.log(await el("faceQuality").innerText());
     await shot("lab-take");
     const version = await el("scrub").inputValue();
-    await el("humanPreset").selectOption("female");
-    await expect(el("humanPreset")).toBeEnabled({ timeout: 30000 });
+    await el("character").selectOption("female");
+    await expect(el("character")).toBeEnabled({ timeout: 30000 });
     await expect(el("character")).toHaveValue("female");
     await expect(el("scrub")).toHaveValue(version);
     await expect(el("state")).toHaveText("Paused");
     await page.waitForTimeout(320);
     await shot("lab-female");
-    await el("humanPreset").selectOption("portrait");
+    await el("character").selectOption("portrait");
     await expect(el("character")).toHaveValue("portrait");
     await expect(el("scrub")).toHaveValue(version);
     console.log("Both SOMA Human presets kept the paused take at", version);
@@ -78,7 +78,7 @@ try {
     }
     await el("stop").click();
   }
-  await el("studioTab").click();
+  await el("focus").selectOption("auto");
   await expect(el("labPanel")).toBeHidden();
   expect(errors).toEqual([]);
 } finally {

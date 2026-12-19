@@ -21,48 +21,15 @@ body {
   flex-direction: column;
   font-size: 14px;
 }
-header,
 .top,
 .tools,
 .tabs,
-.status,
 .row,
 h2,
 label,
 .foot {
   display: flex;
   align-items: center;
-}
-header {
-  height: 67px;
-  flex: none;
-  border-bottom: 1px solid var(--line);
-  padding: 0 29px;
-  gap: 12px;
-  font-size: 16px;
-  font-weight: 500;
-}
-header svg {
-  color: var(--hot);
-  width: 26px;
-}
-header strong {
-  font-size: 20px;
-  letter-spacing: -0.8px;
-}
-header > span {
-  color: #bbbdb4;
-}
-.status {
-  margin-left: auto;
-  gap: 8px;
-  font-size: 13px;
-}
-.status i {
-  background: #538961;
-  width: 8px;
-  height: 8px;
-  border-radius: 100%;
 }
 main {
   display: grid;
@@ -320,15 +287,6 @@ input {
   body {
     height: auto;
   }
-  header {
-    padding: 0 14px;
-    gap: 8px;
-    font-size: 14px;
-    height: 54px;
-  }
-  header strong {
-    font-size: 17px;
-  }
   main {
     display: block;
   }
@@ -356,9 +314,6 @@ input {
   }
   .mono {
     font-size: 10px;
-  }
-  .status {
-    font-size: 11px;
   }
 }
 [hidden] {
@@ -626,29 +581,6 @@ label:has(#mirror) {
 }
 
 /* Face lab shares the studio source, controller and take. */
-#workspace {
-  margin-left: 10px;
-  flex: none;
-}
-#workspace button {
-  height: 30px;
-  padding: 0 14px;
-  font-size: 13px;
-}
-#workspace button:disabled {
-  opacity: 0.55;
-}
-.lab-active .top > div:first-child,
-.lab-active #hint,
-.lab-active #presets,
-.lab-active #archive,
-.lab-active #sample,
-.lab-active #bones {
-  display: none !important;
-}
-.lab-active #scene {
-  background: radial-gradient(ellipse at 50% 48%, #fffefa, #eaeae4);
-}
 #panes {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -792,40 +724,6 @@ label:has(#mirror) {
     font-size: 11px;
     padding: 5px;
   }
-  .lab-active .tools {
-    position: absolute;
-    right: 0;
-    top: 40px;
-  }
-}
-@media (max-width: 620px) {
-  #workspace {
-    margin-left: 0;
-  }
-  #workspace button {
-    padding: 0 7px;
-    font-size: 12px;
-  }
-  header {
-    gap: 5px;
-  }
-  header > a,
-  header .status i {
-    display: none;
-  }
-  header .status {
-    margin-left: auto !important;
-  }
-}
-#workspace button {
-  flex: 0 0 auto;
-  white-space: nowrap;
-}
-.lab-active .tools {
-  margin-left: auto;
-}
-.lab-active #monitor.replay video {
-  height: 225px;
 }
 #scene.portrait {
   background: radial-gradient(
@@ -1128,7 +1026,7 @@ body:not(.face-focus) #faceLibrary {
 #gnmHint a + a {
   margin-left: 8px;
 }
-body.face-focus:not(.lab-active) #panes {
+body.face-focus #panes {
   top: 112px;
 }
 .top,

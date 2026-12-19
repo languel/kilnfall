@@ -7,7 +7,7 @@ try {
   const page = await b.newPage({ viewport: { width: 1040, height: 765 } });
   page.on("pageerror", console.error);
   await page.goto("http://127.0.0.1:5193");
-  await page.waitForSelector('#state:text("Running")');
+  await page.waitForSelector('#canvas canvas');
   await page.click("#sample");
   await page.waitForSelector('#signal:text("Tracking")');
   await page.evaluate(() => {

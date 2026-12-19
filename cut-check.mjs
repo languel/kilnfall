@@ -48,7 +48,10 @@ try {
   await page.waitForTimeout(450);
   expect(pose.equals(await head())).toBe(false);
   await page.click("#play");
-  await expect(page.locator("#state")).toHaveText("Paused");
+  await expect(page.locator("#play")).toHaveAttribute(
+    "title",
+    "Resume simulation",
+  );
   const paused = await head();
   await page.waitForTimeout(350);
   expect(paused.equals(await head())).toBe(true);

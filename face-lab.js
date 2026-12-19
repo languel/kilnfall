@@ -70,7 +70,6 @@ export function labSession(take) {
     latest,
     updated = -Infinity;
   const state = {
-    active: false,
     inspect: false,
     comparing: false,
     measure(data) {
@@ -112,7 +111,6 @@ export function labSession(take) {
     },
     draw(pose, demo, mirror, now) {
       if (
-        !state.active &&
         !$("studioSolve").checked &&
         (!state.comparing || $("compare").value === "single")
       )

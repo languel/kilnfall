@@ -49,7 +49,7 @@ try {
   await page.selectOption("#compare", "direct");
   await page.waitForTimeout(400);
   await shot("direct");
-  await page.click("#studioTab");
+  await page.selectOption("#focus", "auto");
   await page.selectOption("#character", "portrait");
   await expect(page.locator("#scene")).toHaveClass(/portrait/);
   await page.waitForTimeout(400);

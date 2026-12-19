@@ -17,7 +17,7 @@ try {
   });
   await page.goto("http://127.0.0.1:5193");
   const shot = (name) => page.screenshot({ path: name + ".png" });
-  await expect(page.locator("#state")).toHaveText("Running", {
+  await expect(page.locator("#canvas canvas")).toBeVisible({
     timeout: 15000,
   });
   await page.waitForTimeout(1100);
@@ -51,9 +51,15 @@ try {
   });
   await page.click("#stop");
   await page.click("#play");
-  await expect(page.locator("#state")).toHaveText("Paused");
+  await expect(page.locator("#play")).toHaveAttribute(
+    "title",
+    "Resume simulation",
+  );
   await page.click("#reset");
-  await expect(page.locator("#state")).toHaveText("Running");
+  await expect(page.locator("#play")).toHaveAttribute(
+    "title",
+    "Pause simulation",
+  );
   await expect(
     page.locator("#monitor video").evaluate((v) => v.srcObject === null),
   ).resolves.toBe(true);

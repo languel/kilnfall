@@ -21,9 +21,20 @@ try {
     if (m.type() === "error") console.log(m.text().slice(0, 220));
   });
   await page.goto(url);
-  await expect(page.locator("#state")).toHaveText("Running", {
+  await expect(page.locator("#canvas canvas")).toBeVisible({
     timeout: 30000,
   });
+  await expect(page.locator("header, #workspace, #state")).toHaveCount(0);
+  await page.click("#play");
+  await expect(page.locator("#play")).toHaveAttribute(
+    "title",
+    "Resume simulation",
+  );
+  await page.click("#play");
+  await expect(page.locator("#play")).toHaveAttribute(
+    "title",
+    "Pause simulation",
+  );
   await page.click("#file");
   await page.click("#aslTab");
   await expect(page.locator("#aslGrid button")).toHaveCount(6);
@@ -93,19 +104,21 @@ try {
   await page.selectOption("#character", "soma");
   await expect(page.locator("#focus")).toHaveValue("auto");
   console.log("Iris loading, expression preview and return to SOMA passed");
-  await page.click("#faceTab");
+  await page.selectOption("#character", "portrait");
+  await page.selectOption("#focus", "face");
+  await page.selectOption("#compare", "direct");
   await expect(page.locator("#panes")).toBeVisible({ timeout: 30000 });
   for (const preset of ["female", "portrait"]) {
-    await page.selectOption("#humanPreset", preset);
-    await expect(page.locator("#humanPreset")).toBeEnabled({ timeout: 30000 });
+    await page.selectOption("#character", preset);
+    await expect(page.locator("#character")).toBeEnabled({ timeout: 30000 });
     await expect(page.locator("#character")).toHaveValue(preset);
   }
   await page.selectOption("#compare", "soma");
   await expect(page.locator("#paneLeft")).toContainText("SOMA");
-  await page.click("#studioTab");
-  await expect(page.locator("#character")).toHaveValue("soma");
+  await page.selectOption("#focus", "auto");
+  await expect(page.locator("#character")).toHaveValue("portrait");
   await expect(page.locator("#labPanel")).toBeHidden();
-  console.log("Face lab comparison and workspace restore passed");
+  console.log("Face comparison and return to auto framing passed");
   expect(errors).toEqual([]);
 } finally {
   await browser.close();

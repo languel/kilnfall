@@ -76,14 +76,14 @@ try {
     await el("focus").selectOption("auto");
     await shot("body");
   }
-  await el("faceTab").click();
-  await expect(el("humanPreset")).toHaveValue("female");
-  await el("humanPreset").selectOption("portrait");
-  await el("studioTab").click();
+  await el("focus").selectOption("face");
+  await expect(el("character")).toHaveValue("female");
+  await el("character").selectOption("portrait");
+  await el("focus").selectOption("auto");
   await expect(el("character")).toHaveValue("portrait");
   expect(errors).toEqual([]);
   console.log(
-    "Front, profile, nape, both wrists and workspace switching passed for both SOMA Human presets.",
+    "Front, profile, nape, both wrists and framing changes passed for both SOMA Human presets.",
   );
 } finally {
   await browser.close();
