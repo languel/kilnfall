@@ -89,6 +89,16 @@
               <option value="persp">Perspective</option>
             </select>
           </div>
+          <label
+            class="labSelect"
+            title="Free keeps the camera where you place it. Steady holds the shot until the subject needs more room. Original follows close-ups continuously and keeps wide shots fixed."
+            >Camera motion
+            <select id="cameraMotion">
+              <option value="free" selected>Free</option>
+              <option value="steady">Steady</option>
+              <option value="original">Original</option>
+            </select>
+          </label>
           <div class="tools">
             <button
               id="front"
@@ -113,16 +123,6 @@
               <i data-lucide="scan"></i>
             </button>
           </div>
-          <label
-            class="labSelect"
-            title="Free keeps the camera where you place it. Steady holds the shot until the subject needs more room. Original follows close-ups continuously and keeps wide shots fixed."
-            >Camera motion
-            <select id="cameraMotion">
-              <option value="free" selected>Free</option>
-              <option value="steady">Steady</option>
-              <option value="original">Original</option>
-            </select>
-          </label>
           <div id="panes" hidden>
             <div id="paneLeft"><i>A</i><span>Human · Direct</span></div>
             <div id="paneRight"><i>B</i><span>Human · Solved</span></div>
