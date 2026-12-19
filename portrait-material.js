@@ -80,6 +80,7 @@ vec3 film(vec3 c){
 }
 `;
 const skin = `
+uniform vec3 suitColor;
 void main(){
  vec3 p=restP;
  float x=abs(p.x),y=p.y-1600.,z=p.z;
@@ -137,7 +138,7 @@ void main(){
  float suit=1.-smoothstep(-aa,aa,border);
  float band=smoothstep(-17.7,-16.2,border);
  float stitch=cos((uv.x+uv.y)*3.8);
- vec3 knit=mix(vec3(.019,.026,.034),vec3(.023,.042,.059),feminine);
+ vec3 knit=suitColor;
  knit*=.94+.12*fine.r+band*(.19+.065*stitch);
  knit*=1.-.42*exp(-abs(border+17.)*.85);
  knit*=1.+.24*exp(-abs(border+1.)*.8);

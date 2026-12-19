@@ -25,6 +25,8 @@ Press **P** or use the panel button beside the theme switch to fill the window w
 
 Click a section heading to fold it independently. Playback and display controls stay at the top of the panel. The sun and moon switch changes the panel and stage together. Kilnfall starts with your system theme and remembers your choice in this browser.
 
+Under **Stage**, click the color swatch to change SOMA’s base color or the suit on either SOMA Human. Each character keeps its own color in this browser. The reset arrow next to the hex value restores that character’s original color.
+
 ## First session
 
 1. Try **Reach**, **Guard**, **Squat** and **Rest**. Drag near either wrist for a temporary frontal arm override. Release to follow the source again. Drag empty space to orbit, right-drag to pan and scroll to zoom. Under **Stage**, switch between **Orthographic** and **Perspective**, align the camera with **Front** or **Side**, toggle the floor grid or skeleton, or reset the view. **Full body** is the default. **Face** moves the camera with the head while keeping the viewing direction fixed.

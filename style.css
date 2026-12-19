@@ -938,6 +938,49 @@ aside > details > summary span {
   width: 100%;
   font-weight: 500;
 }
+#colorRow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 8px;
+}
+#colorLabel {
+  margin: 0 auto 0 0;
+  font-size: 13px;
+  cursor: pointer;
+}
+#characterColor {
+  width: 44px;
+  height: 26px;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 2px;
+  background: var(--paper);
+}
+#characterColor::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+#characterColor::-webkit-color-swatch {
+  border: 0;
+  border-radius: 3px;
+}
+#colorHex,
+#resetColor {
+  color: var(--muted);
+}
+#resetColor {
+  width: 28px;
+  height: 28px;
+}
+#resetColor:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+#resetColor svg {
+  width: 15px;
+  height: 15px;
+}
 .tools {
   gap: 6px;
   margin-top: 8px;

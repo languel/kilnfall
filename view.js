@@ -180,6 +180,7 @@ export async function stage(host, rig) {
   mesh.bind(new T.Skeleton(bones));
   mesh.frustumCulled = false;
   scene.add(mesh);
+  const defaults = new Map([["soma", mesh.material.color.clone()]]);
   let iris, human;
   const humans = new Map();
   async function prepareIris() {
@@ -196,6 +197,7 @@ export async function stage(host, rig) {
     if (detailed && !humans.has(name)) {
       const { createPortrait } = await import("./portrait.js");
       const model = await createPortrait(mesh, bind, name === "female");
+      defaults.set(name, model.mesh.material.uniforms.suitColor.value.clone());
       humans.set(name, model);
       scene.add(model.mesh);
     }
@@ -611,6 +613,16 @@ export async function stage(host, rig) {
     drag,
     feet,
     character,
+    color(name, hex) {
+      const original = defaults.get(name);
+      const color =
+        name === "soma"
+          ? mesh.material.color
+          : humans.get(name).mesh.material.uniforms.suitColor.value;
+      if (hex) color.set(hex);
+      else color.copy(original);
+      return "#" + color.getHexString();
+    },
     prepareIris,
     focus(value) {
       focus = value;

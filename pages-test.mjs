@@ -138,21 +138,32 @@ try {
   await page.click("#stop");
   await expect(page.locator("#stance")).toHaveText("Planted stance");
   console.log("Tracking passed");
+  const color = page.locator("#characterColor");
+  await expect(color).toHaveValue("#eb492c");
+  await color.fill("#27aba1");
   await page.selectOption("#character", "iris");
+  await expect(color).toBeHidden();
   await expect(page.locator("#expressions")).toBeVisible({ timeout: 30000 });
   await page.click("#expressions");
   await expect(page.locator("#focus")).toHaveValue("face");
   await page.selectOption("#character", "soma");
   await expect(page.locator("#focus")).toHaveValue("full");
+  await expect(color).toHaveValue("#27aba1");
+  await page.click("#resetColor");
+  await expect(color).toHaveValue("#eb492c");
   console.log("Iris loading, expression preview and return to SOMA passed");
   await page.selectOption("#character", "portrait");
   await page.selectOption("#focus", "face");
+  await expect(page.locator("#colorLabel")).toHaveText("Suit color");
+  await color.fill("#ca6231");
   await page.selectOption("#compare", "direct");
   await expect(page.locator("#panes")).toBeVisible({ timeout: 30000 });
   for (const preset of ["female", "portrait"]) {
     await page.selectOption("#character", preset);
     await expect(page.locator("#character")).toBeEnabled({ timeout: 30000 });
     await expect(page.locator("#character")).toHaveValue(preset);
+    if (preset === "female") await color.fill("#616bee");
+    else await expect(color).toHaveValue("#ca6231");
   }
   await page.selectOption("#compare", "soma");
   await expect(page.locator("#paneLeft")).toContainText("SOMA");

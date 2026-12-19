@@ -55,6 +55,18 @@
             <option value="female">SOMA Human · Female</option>
             <option value="iris">Iris</option>
           </select>
+          <div id="colorRow">
+            <label for="characterColor" id="colorLabel">Base color</label>
+            <input type="color" id="characterColor" value="#eb492c" />
+            <output for="characterColor" id="colorHex"></output>
+            <button
+              id="resetColor"
+              title="Restore this character’s original color"
+              aria-label="Reset character color"
+            >
+              <i data-lucide="rotate-ccw"></i>
+            </button>
+          </div>
           <div class="tools">
             <select
               id="focus"

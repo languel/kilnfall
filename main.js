@@ -1181,7 +1181,39 @@ async function run() {
       focus.onchange();
     }
   });
+  const colors = new Map();
+  function syncColor() {
+    const name = $("character").value;
+    $("colorRow").hidden = name === "iris";
+    if (name === "iris") return;
+    $("colorLabel").textContent = name === "soma" ? "Base color" : "Suit color";
+    if (!colors.has(name)) {
+      let saved;
+      try {
+        saved = localStorage.getItem("kilnfall.color." + name);
+      } catch {}
+      colors.set(name, /^#[0-9a-f]{6}$/i.test(saved) ? saved : null);
+    }
+    const hex = view.color(name, colors.get(name));
+    $("characterColor").value = hex;
+    $("colorHex").value = hex.toUpperCase();
+    $("resetColor").disabled = !colors.get(name);
+  }
+  function changeColor(hex) {
+    const name = $("character").value;
+    colors.set(name, hex);
+    syncColor();
+    try {
+      const key = "kilnfall.color." + name;
+      if (hex) localStorage.setItem(key, hex);
+      else localStorage.removeItem(key);
+    } catch {}
+  }
+  $("characterColor").oninput = (e) => changeColor(e.target.value);
+  $("resetColor").onclick = () => changeColor(null);
+  syncColor();
   $("character").onchange = async () => {
+    $("colorRow").hidden = true;
     const picker = $("character");
     picker.disabled = true;
     notice(picker.value === "iris" ? "Loading Iris…" : "");
@@ -1197,6 +1229,7 @@ async function run() {
       notice("Could not load character. SOMA is still available.");
     } finally {
       picker.disabled = false;
+      syncColor();
       syncTools();
     }
   };

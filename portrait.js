@@ -395,6 +395,11 @@ export async function createPortrait(source, bind, female) {
     female,
   );
   const skin = portraitMaterial("skin", female ? 0xcc9179 : 0xc88c70);
+  skin.uniforms.suitColor = {
+    value: female
+      ? new T.Color(0.023, 0.042, 0.059)
+      : new T.Color(0.019, 0.026, 0.034),
+  };
   skin.uniforms.feminine.value = female ? 1 : 0;
   const mesh = new T.SkinnedMesh(g, skin);
   mesh.bind(source.skeleton, new T.Matrix4());
