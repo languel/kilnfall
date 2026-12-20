@@ -24,7 +24,11 @@ Open the [local editor starter](http://127.0.0.1:5194/#edit=http://127.0.0.1:519
 4. With a file loaded, choose **Scrub video** to seek the source when moving the paused editor playhead. Time zero means the start of the video. Try a front orthographic viewport with **Stage → Reference plane** and turn on landmarks or skeleton. The editor underlay sits behind the actor, so perspective can change its apparent scale. Use **Expand** for exact studio compositing.
 5. **Set rest pose** saves the current studio pose and appearance for times outside clips. The first take supplies a default rest pose. When clips overlap the latest recorded active take wins.
 
-The scene stores poses and take timing. Source footage, reference layers, studio controls and camera permissions stay in the capture session. The editor needs the local asset server even for saved projects. The optional GNM helper must be started from this branch to accept the editor origin on port 5194. MediaPipe remains the default.
+### ThreeEditor sources
+
+Click **Video** or **Browse assets · Médiathèque** to open ThreeEditor’s input picker. Search by name or tag across Project, My assets and the connected Médiathèque catalog. Pick a video, animation with a video copy, or webcam. You can also drag a card from Assets onto **Browse assets · Médiathèque**. The shared picker includes images and audio, which Kilnfall cannot track. **Local file or ASL studies** keeps the separate signing library accessible.
+
+ThreeEditor manages imported media and can reuse a file already in Project. Kilnfall uses its own video playhead for seeking. Choosing a webcam already active in Streams clones its track so stopping Kilnfall leaves the other input running. The scene stores poses and take timing. The active capture selection, reference layers, studio controls and camera permissions stay in the capture session. The editor needs the local asset server even for saved projects. The optional GNM helper must be started from this branch to accept the editor origin on port 5194. MediaPipe remains the default.
 
 ## Run locally
 

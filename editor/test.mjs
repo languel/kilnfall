@@ -22,6 +22,32 @@ try {
       ),
     });
   });
+  // Exercise the native catalog mirror and asset cache without a network dependency.
+  await p.addInitScript(() =>
+    localStorage.setItem(
+      "threeditor_mediatheque_base",
+      location.origin + "/fixture/",
+    ),
+  );
+  await p.route(origin + "/fixture/catalog.json", (r) =>
+    r.fulfill({
+      json: [
+        {
+          id: "signing",
+          title: "Signing fixture",
+          kind: "animation",
+          media: "sign.gif",
+          video_media: "sign.mp4",
+          fps: 29.97,
+        },
+      ],
+    }),
+  );
+  let downloads = 0;
+  await p.route(origin + "/fixture/sign.mp4", (r) => {
+    downloads++;
+    return r.fulfill({ path: "asl/flat-palm.mp4", contentType: "video/mp4" });
+  });
   await p.goto(origin + "/#edit=" + origin + "/project/app.json", {
     waitUntil: "domcontentloaded",
   });
@@ -115,7 +141,30 @@ try {
     }, name);
   }
   console.log("Docking and character changes passed");
-  await studio.locator("#pick").setInputFiles("asl/flat-palm.mp4");
+  await studio.locator("#file").click();
+  await p
+    .getByRole("searchbox", { name: "Search assets" })
+    .fill("Signing fixture");
+  await p.locator('[data-asset-id="mediatheque:signing"]').click();
+  await expect(studio.locator("#filmLink")).toContainText("Signing fixture");
+  await expect(studio.locator("#stepRate")).toHaveValue("29.97");
+  await driver.selectOption("source");
+  await p.evaluate(() => window.te.timeline.seek(1.4));
+  await p.waitForFunction(() => {
+    const video = document
+      .querySelector('iframe[title="Kilnfall studio"]')
+      .contentDocument.querySelector("#monitor video");
+    return video.paused && Math.abs(video.currentTime - 1.4) < 0.025;
+  });
+  await studio.locator("#demo").click();
+  const browse = p.getByRole("button", { name: "Browse assets · Médiathèque" });
+  await browse.click();
+  await p.locator('[data-asset-id="project:sign.mp4"]').dragTo(browse);
+  await expect(studio.locator("#filmLink")).toBeVisible();
+  expect(downloads).toBe(1);
+  console.log(
+    "Native catalog picker, early seek and project asset reuse passed",
+  );
   await expect(studio.locator("#monitor video")).toHaveJSProperty(
     "readyState",
     4,

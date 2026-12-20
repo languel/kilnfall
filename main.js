@@ -733,8 +733,19 @@ $("planeAdjust").onclick = () => {
   $("planeAdjust").setAttribute("aria-expanded", !panel.hidden);
 };
 let sourceChange = 0;
-async function source(type, file, film = "", entry = null) {
+let editorSeek;
+function seekFromEditor(time) {
+  if (mode !== "file" || sample || take.playing || take.recording) return;
+  if (!ready) {
+    editorSeek = time;
+    return;
+  }
+  editorSeek = undefined;
+  seekSource(Math.max(0, Math.min(time, video.duration - 0.001)));
+}
+async function source(type, file, film = "", entry = null, asset = null) {
   sourceChange++;
+  editorSeek = undefined;
   // Preserve the quick-study selection when opening a catalog item.
   if (entry)
     film = Object.keys(films).find((k) => films[k][0] === entry.id) || "";
@@ -753,6 +764,16 @@ async function source(type, file, film = "", entry = null) {
     $("filmLink").href = base + "#/" + id;
     $("filmLink").textContent = title + " ↗";
   }
+  if (asset) {
+    const { title, page } = asset.record;
+    const linked = page && /^https?:\/\//i.test(page);
+    $("filmLink").hidden = !linked;
+    $("localName").hidden = !!linked;
+    if (linked) {
+      $("filmLink").href = page;
+      $("filmLink").textContent = title + " ↗";
+    } else $("localName").textContent = title || file?.name || "Camera";
+  }
   const locationUrl = new URL(location.href);
   if (film || entry) locationUrl.searchParams.set("clip", entry?.id || film);
   else locationUrl.searchParams.delete("clip");
@@ -761,7 +782,7 @@ async function source(type, file, film = "", entry = null) {
 
   stop();
   mode = type;
-  if (type === "file") configureRate(entry?.fps);
+  if (type === "file") configureRate(asset?.record.fps ?? entry?.fps);
   $("referenceTools").hidden = type === "demo";
   resetPlane();
   const compare = $("compare");
@@ -793,15 +814,19 @@ async function source(type, file, film = "", entry = null) {
   $("signal").textContent = "Connecting…";
   try {
     if (type === "camera") {
-      const s = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          width: { ideal: 1920 },
-          height: { ideal: 1080 },
-          frameRate: { ideal: 30 },
-          facingMode: "user",
-        },
-      });
+      const s = asset?.camera
+        ? new MediaStream([asset.camera.clone()])
+        : await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: {
+              width: { ideal: 1920 },
+              height: { ideal: 1080 },
+              frameRate: { ideal: 30 },
+              ...(asset?.record.deviceId
+                ? { deviceId: { exact: asset.record.deviceId } }
+                : { facingMode: "user" }),
+            },
+          });
       if (id !== session) {
         s.getTracks().forEach((tr) => tr.stop());
         return;
@@ -847,6 +872,7 @@ async function source(type, file, film = "", entry = null) {
       if (data.ready) {
         ready = true;
         updateTake();
+        if (editorSeek !== undefined) return seekFromEditor(editorSeek);
         if (
           mode === "file" &&
           initial.has("at") &&
@@ -1282,18 +1308,24 @@ async function run() {
   const rig = puppet(await load({ locateFile: () => wasm }));
   const view = await stage($("canvas"), rig);
   const capture = studioBridge(initial, settings, {
-    seek(time) {
-      if (
-        mode === "file" &&
-        !sample &&
-        !take.playing &&
-        !take.recording &&
-        ready
-      )
-        seekSource(Math.max(0, Math.min(time, video.duration - 0.001)));
+    useAsset(record, file, camera) {
+      return source(
+        record.kind === "webcam" ? "camera" : "file",
+        file,
+        "",
+        null,
+        { record, camera },
+      );
     },
-    pause: () => pause(true),
-    resume: () => pause(false),
+    seek: seekFromEditor,
+    pause: () => {
+      editorSeek = undefined;
+      pause(true);
+    },
+    resume: () => {
+      editorSeek = undefined;
+      pause(false);
+    },
     stop,
   });
   handContact = view.handContact;

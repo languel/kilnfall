@@ -9,6 +9,18 @@ export function studioBridge(params, settings, controls) {
   const color = document.getElementById("characterColor");
   const api = { ...controls, current: null };
   window.kilnfall = api;
+  const video = document.getElementById("file");
+  video.title = "Choose a video from ThreeEditor assets";
+  video.onclick = () =>
+    window.frameElement.dispatchEvent(new Event("kilnfall-assets"));
+  const local = document.createElement("button");
+  local.className = "link";
+  local.textContent = "Local file or ASL studies";
+  local.onclick = () => {
+    document.getElementById("videoPicker").showModal();
+    document.getElementById("aslTab").click();
+  };
+  document.getElementById("tabs").after(local);
   return (bones, points, morphs, face, coupling, reference) => {
     if (character.disabled) return;
     api.current = {

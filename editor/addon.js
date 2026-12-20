@@ -1,3 +1,4 @@
+import { connectSources } from "./sources.js";
 import { editorReference } from "./reference.js";
 import { actors } from "./actor.js";
 import { addTake } from "./motion.js";
@@ -14,7 +15,16 @@ function install(ctx) {
     () => editor.signals.selectionAppearanceChanged.dispatch(),
     console.error,
   );
-  let actor, frame, mode, record, stamp, status, take, raf, timer;
+  let actor,
+    frame,
+    mode,
+    record,
+    stamp,
+    status,
+    take,
+    raf,
+    timer,
+    disconnectSources;
   const api = () => frame?.contentWindow?.kilnfall;
   function sync() {
     world.sync();
@@ -180,6 +190,7 @@ function install(ctx) {
         <button style="flex:1" title="Select or create the scene actor"></button>
         <button title="Save the current studio pose on the actor. Timeline clips take precedence.">Set rest pose</button>
       </div>
+      <button style="width:100%;margin-bottom:6px" title="Choose from Project, My assets or Médiathèque, or drop a video asset here">Browse assets · Médiathèque</button>
       <iframe title="Kilnfall studio" allow="camera; fullscreen" style="display:block;border:0;width:100%;height:clamp(300px,55vh,640px)"></iframe>
     </dialog>`;
       const dialog = el.firstElementChild;
@@ -187,8 +198,9 @@ function install(ctx) {
       frame.src = base() + "?embedded=1";
       mode = dialog.querySelector("select");
       if (actor?.userData.kilnfall.rest) mode.value = "timeline";
-      let expand;
-      [record, expand, status, stamp] = dialog.querySelectorAll("button");
+      let expand, browse;
+      [record, expand, status, stamp, browse] =
+        dialog.querySelectorAll("button");
       status.onclick = select;
       stamp.onclick = setPose;
       record.title = "Start a take at the editor playhead, up to 12 seconds.";
@@ -230,12 +242,21 @@ function install(ctx) {
           background: big ? "#25282c" : "inherit",
         });
         frame.style.height = big
-          ? "calc(96vh - 72px)"
+          ? "calc(96vh - 110px)"
           : "clamp(300px,55vh,640px)";
         expand.textContent = big ? "Dock" : "Expand";
         if (big) dialog.showModal();
         else dialog.open = true;
       }
+      disconnectSources = connectSources(editor, frame, browse, () => {
+        if (take) finish();
+        clearTimeout(timer);
+        mode.value = "live";
+        editor.animationCommands.animationPause();
+      });
+      frame.addEventListener("kilnfall-assets", () => {
+        if (dialog.matches(":modal")) resize(false);
+      });
       expand.onclick = () => resize(!dialog.matches(":modal"));
       dialog.oncancel = (e) => {
         e.preventDefault();
@@ -274,6 +295,7 @@ function install(ctx) {
     clearTimeout(opening);
     clearTimeout(timer);
     cancelAnimationFrame(raf);
+    disconnectSources?.();
     api()?.stop();
     frame?.remove();
     reference.dispose();
