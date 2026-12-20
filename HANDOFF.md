@@ -13,26 +13,36 @@ MediaPipe is the browser default. For GNM Edge, follow the [Python setup](README
 ## Current behavior
 
 - One studio handles body, hands and face. Stage contains character, color, framing, projection, orientation, grid, skeleton and camera motion. Full body and Orthographic are the defaults. Face framing exposes Face response and export. Select a SOMA Human for the comparison panes. Old `?lab=face` bookmarks still open.
-- `reference.js` fits the front video plane in world space. Check Overlay and Underlay on a paused frame, then scrub in Fixed mode. Try Recompute pose and confirm the time and plane stay fixed. Only Recalibrate should fit the paused frame again in Fixed mode. The separate render pass is on the solved side in split views. Check independent layer opacity and the source guides in `reference-guides.js`. Run `node seek-check.mjs` for source stepping and scrubbing.
+- The stage buttons are X (side), Y (top), Z (front), projection, grid, puppet skeleton and reset view. Use Z and orthographic projection for a direct comparison.
 - Press **P** to hide the panel. Press **Esc** or tap to restore it. Playback continues during presentation. The browser stores the theme and each SOMA character's color separately.
 - **Free** starts in Full body and holds the current camera. Explicitly choosing a close-up or resetting the view composes it once. Automatic source and crop changes leave the camera alone. **Steady** is optional across all six framings. It leaves room for gestures, then eases toward the performer. **Original** restores the earlier zoom levels, continuous tracking in close-ups and fixed wide camera. Auto view can change framing with the crop in either mode.
 - Keep camera composition separate from performance solving. [view.js](view.js) selects a subject and calculates each pane's visible dimensions. [camera-framing.js](camera-framing.js) measures displacement along the camera axes. The inner and outer thresholds prevent repeated starts and stops. The outer limit can move the camera immediately on a cut. The margins approximate the subject's size, so extreme manual zoom can still crop it.
+
+## Comparing capture with the source
+
+Enable **Stage → Reference plane → Overlay** or **Underlay**. [reference.js](reference.js) draws the plane on the solved side in split views. Video and 3D opacity are independent. Set both to zero to isolate the source landmarks and skeleton from [reference-guides.js](reference-guides.js). The bone button controls the puppet skeleton separately.
+
+- **Fixed** starts with seven observations during playback or one paused frame. Switching to Fixed holds the current fit across seeks and loops. **Adaptive** follows sustained changes slowly. **Follow** continuously fits the source to the puppet.
+- **Auto match** uses a confidence-weighted fit of the current landmarks and joints, discounts large discrepancies, fills X, Y and Scale under **Adjust** and switches to Fixed. It preserves the calibration. **Reset adjustments** restores that baseline. **Recalibrate** clears adjustments and replaces the baseline. None of these changes the solved pose.
+- **Recompute pose** on a paused file bypasses cached observations and rebuilds tracking context at the same timestamp. Preserve the travel origin on seeks and loops. After a cut, wait for the first measured root before fitting. Orthographic projection keeps the puppet at a constant scale even when the filmed performer moves toward the camera.
+- Comma and period step backward and forward. **Step fps** controls the time interval independently of playback speed. Variable-rate footage can repeat or skip frames.
 
 ## Regression checks
 
 | Case | What to check |
 | --- | --- |
 | [Reach in Face view](https://languel.github.io/kilnfall/?character=portrait&focus=face) | Let one cycle play and switch Camera motion between Free, Steady and Original. The lean should remain visible in Steady. Check Side, Perspective and the two-pane comparison too. |
+| [McCracken at 14.537 s](https://languel.github.io/kilnfall/?character=portrait&focus=full&clip=lancement-du-poids-par-l-athlete-americain-mccraken-1900&at=14.537) | Offset and resize the reference, then run Auto match twice. The slider values should repeat. Scrub to 19 s and back, then recompute. The fixed plane should stay put. Some limb and scale differences are expected. |
 | [McCracken at 15.1 s](https://languel.github.io/kilnfall/?clip=lancement-du-poids-par-l-athlete-americain-mccraken-1900&character=portrait&focus=full&at=15.1) | In Front view, compare Motion → Pelvic tilt at 0% and 100%. Check the hip line, torso lean and both ankles, then mirror. |
 | [Betsy Ross](https://languel.github.io/kilnfall/?clip=betsy-ross-dance-1903&character=portrait&focus=full) | Watch jumps, landing, travel and framing, then try Face with Steady. Compare with [Ella Lola](https://languel.github.io/kilnfall/?clip=ella-lola-1898) for turns. |
-| [ASL near the face](https://languel.github.io/kilnfall/?clip=asl-flat-palm&character=portrait&focus=upper&at=1.7) | Check chin contact, then scrub to 5.2 s for the high reach. Check both hand views at quarter speed. The ASL studies are bundled separately from Médiathèque. |
+| [ASL near the face](https://languel.github.io/kilnfall/?clip=asl-flat-palm&character=portrait&focus=upper&at=1.7) | Check chin contact, wrist and sleeve clearance at 3.776 s from the front and side, then the high reach at 5.2 s. Check both hand views at quarter speed. The ASL studies are bundled separately from Médiathèque. |
 | [Maria’s wink](https://languel.github.io/kilnfall/?clip=wink&character=portrait&focus=face) | Compare the source and solved face through the wink and title cut. Distinguish idle motion on lost tracking from camera movement. |
 
 ## Where to work
 
 - [main.js](main.js) coordinates sources, transport and rendering. [tracker.js](tracker.js) runs detection. [input.js](input.js) and [fusion.js](fusion.js) combine observations. [take.js](take.js) handles recorded motion.
 - [rig.js](rig.js) drives MuJoCo. [travel.js](travel.js), [support.js](support.js) and [feet.js](feet.js) handle travel, support and visual foot placement. Monocular depth and foot contacts remain estimates.
-- [hand-constraints.js](hand-constraints.js), [hand-pair.js](hand-pair.js) and [face-contact.js](face-contact.js) handle anatomy and contact. Check close reaches and crossing wrists after changing priorities.
+- [hand-constraints.js](hand-constraints.js), [hand-pair.js](hand-pair.js) and [face-contact.js](face-contact.js) handle anatomy and contact. The chest correction uses [two-link.js](two-link.js), shared with the leg solver, to move the wrist and elbow while preserving limb lengths. Recheck close reaches, crossing wrists and foot placement after changes.
 - [face-lab.js](face-lab.js) still owns face session and comparison logic. [face-solve.js](face-solve.js) handles expression solving. [portrait-material.js](portrait-material.js) shades the human suit through a separate color uniform.
 - [shoulder-shapes.js](shoulder-shapes.js) builds two relative deltoid targets and normal offsets for SOMA and both human presets. Arm elevation and lateral direction in torso space drive them after physics. Compare 0% and 100% under Controller → Shoulders on a paused Reach with a light suit. The shoulder can still crease near overhead. Recheck both sides if the topology, bind pose or proportions change.
 
@@ -46,6 +56,6 @@ npm run build
 node pages-test.mjs
 ```
 
-With the development server running, use `node jump-check.mjs` for dance, `node seek-check.mjs` for scrubbing and `node wardrobe-check.mjs` for character inspection. Remote clips depend on network access. The [verification guide](README.md#verification) lists additional checks.
+With the development server running, use `node jump-check.mjs` for dance, `node seek-check.mjs` for scrubbing, paused recomputation and repeatable Auto match, and `node wardrobe-check.mjs` for character inspection. Remote clips depend on network access. The [verification guide](README.md#verification) lists additional checks.
 
 [GitHub Actions](.github/workflows) runs the tests and build on pull requests and pushes to `main`. A successful main build publishes `dist` to Pages. Check the run for the pushed commit and verify the live site. Keep generated assets, local clips and test screenshots out of commits.
