@@ -1109,3 +1109,22 @@ body.presenting {
     display: none;
   }
 }
+
+/* ThreeEditor's timeline is the transport in both docked and expanded views. */
+.embedded .transport,
+.embedded #clipTime,
+.embedded #clipStep,
+.embedded #scrub,
+.embedded #speed,
+.embedded #timeline {
+  display: none;
+}
+.embedded #clipSeek {
+  grid-template-columns: 1fr auto;
+}
+.embedded #clipPosition {
+  grid-column: 1;
+}
+.embedded #clipSpeed {
+  grid-column: 2;
+}

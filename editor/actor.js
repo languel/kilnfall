@@ -1,3 +1,4 @@
+import { poseAt } from "./pose.js";
 import * as T from "three";
 import { createSoma } from "../soma.js";
 import { createPortrait } from "../portrait.js";
@@ -143,6 +144,7 @@ export function actors(scene, base, redraw, report) {
       e.last = look;
       e.time = time;
       if (active) e.model.draw(look.color, look.sample);
+      else if (take?.manual) e.model.draw(look.color, poseAt(k).sample);
       else if (take)
         e.model.draw(look.color, ...interval(take.frames, Math.max(0, time)));
       else e.model.draw(k.color, k.rest);

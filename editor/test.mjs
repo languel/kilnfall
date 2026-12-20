@@ -60,6 +60,12 @@ try {
           ?.kilnfall?.current,
     );
   await ready();
+  await expect(studio.locator(".transport")).toBeHidden();
+  await p.locator(".theme-switch").click();
+  await expect(p.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(studio.locator("html")).not.toHaveClass(/dark/);
+  await p.locator(".theme-switch").click();
+  await expect(studio.locator("html")).toHaveClass(/dark/);
   await p.getByRole("button", { name: "Record take", exact: true }).click();
   await p.waitForTimeout(1150);
   await p.getByText("Finish take", { exact: true }).click();
@@ -148,7 +154,7 @@ try {
   await p.locator('[data-asset-id="mediatheque:signing"]').click();
   await expect(studio.locator("#filmLink")).toContainText("Signing fixture");
   await expect(studio.locator("#stepRate")).toHaveValue("29.97");
-  await driver.selectOption("source");
+  await driver.selectOption("live");
   await p.evaluate(() => window.te.timeline.seek(1.4));
   await p.waitForFunction(() => {
     const video = document
@@ -156,6 +162,17 @@ try {
       .contentDocument.querySelector("#monitor video");
     return video.paused && Math.abs(video.currentTime - 1.4) < 0.025;
   });
+  await p.getByRole("button", { name: "Play timeline", exact: true }).click();
+  await p.waitForFunction(() => window.te.timeline.time > 1.95);
+  await p.getByRole("button", { name: "Pause timeline", exact: true }).click();
+  const stopped = await p.evaluate(() => window.te.timeline.time);
+  await p.waitForFunction((time) => {
+    const v = document
+      .querySelector('iframe[title="Kilnfall studio"]')
+      .contentDocument.querySelector("#monitor video");
+    return v.paused && Math.abs(time - v.currentTime) < 0.04;
+  }, stopped);
+  console.log("Editor theme and native timeline playback passed");
   await studio.locator("#demo").click();
   const browse = p.getByRole("button", { name: "Browse assets · Médiathèque" });
   await browse.click();
@@ -173,7 +190,7 @@ try {
   await studio.locator("#referenceLayer").selectOption("over");
   await studio.locator("#referenceDots").check({ force: true });
   await studio.locator("#referenceBones").check({ force: true });
-  await driver.selectOption("source");
+  await driver.selectOption("live");
   await p.evaluate(() => window.te.timeline.seek(2.2));
   await p.waitForFunction(() =>
     window.te.scene.children[0].children.some(
@@ -199,6 +216,44 @@ try {
           .kilnfall.current.sample,
     ),
   );
+  await driver.selectOption("pose");
+  const handle = p.getByRole("button", {
+    name: "Pose Right wrist",
+    exact: true,
+  });
+  await expect(handle).toBeVisible();
+  await p.getByText("Key pose", { exact: true }).click();
+  await p.evaluate(() => window.te.timeline.seek(3.2));
+  await p.waitForFunction(() =>
+    window.te.scene.children[0].children.some(
+      (o) =>
+        o.material?.map?.isVideoTexture &&
+        Math.abs(o.material.map.image.currentTime - 3.2) < 0.04,
+    ),
+  );
+  const box = await handle.boundingBox();
+  await p.mouse.move(box.x + 7, box.y + 7);
+  await p.mouse.down();
+  await p.mouse.move(box.x - 25, box.y - 55, { steps: 6 });
+  await p.mouse.up();
+  const counts = await p.evaluate(() => {
+    const e = window.te,
+      o = e.scene.children[0];
+    const count = () => o.userData.kilnfall.takes.at(-1).frames.length;
+    const frames = o.userData.kilnfall.takes.at(-1).frames;
+    const before = count();
+    e.undo();
+    const undone = count();
+    e.redo();
+    return [
+      before,
+      undone,
+      count(),
+      frames[0].sample[295] !== frames.at(-1).sample[295],
+    ];
+  });
+  expect(counts).toEqual([2, 1, 2, true]);
+  console.log("Manual wrist posing, keying and undo passed");
   expect(errors.slice(0, 3)).toEqual([]);
   console.log("ASL video, timeline scrub and reference layers passed");
 } finally {

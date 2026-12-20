@@ -1,3 +1,6 @@
+import { handles } from "./handles.js";
+import { keyPose, poseAt } from "./pose.js";
+import { transport } from "./transport.js";
 import { connectSources } from "./sources.js";
 import { editorReference } from "./reference.js";
 import { actors } from "./actor.js";
@@ -23,7 +26,10 @@ function install(ctx) {
     status,
     take,
     raf,
-    timer,
+    follow,
+    poseTools,
+    poseSeed,
+    lastDrawnSource,
     disconnectSources;
   const api = () => frame?.contentWindow?.kilnfall;
   function sync() {
@@ -55,6 +61,7 @@ function install(ctx) {
   ctx.on("objectSelected", (o) => {
     if (isActor(o) && !take) {
       actor = o;
+      poseSeed = null;
       sync();
     } else if (o?.userData.runtimeOnly) {
       while (o && !isActor(o)) o = o.parent;
@@ -77,12 +84,42 @@ function install(ctx) {
         "Add Kilnfall actor",
       );
       actor = o;
+      poseSeed = null;
       sync();
     }
     editor.select(actor);
   }
+  function saveKey(look) {
+    const scene = editor.scene;
+    const time = editor.timeline.time;
+    const command = editor.timeline.withBase(() => {
+      const { data, doc } = keyPose(
+        THREE,
+        actor,
+        scene.userData.timeline ?? { fps: 30, clips: [] },
+        time,
+        look,
+      );
+      return new commands.MultiCmdsCommand(editor, [
+        new commands.SetValueCommand(editor, actor, "userData", {
+          ...actor.userData,
+          kilnfall: data,
+        }),
+        new commands.SetValueCommand(editor, scene, "userData", {
+          ...scene.userData,
+          timeline: doc,
+        }),
+      ]);
+    });
+    poseSeed = null;
+    ctx.execute(command, "Key Kilnfall pose");
+    editor.timeline.seek(time);
+  }
   function setPose() {
-    const current = api()?.current;
+    const current =
+      mode.value === "live"
+        ? api()?.current
+        : (poseSeed ?? poseAt(actor.userData.kilnfall) ?? api()?.current);
     if (!current || !actor || take) return;
     const { character, color, sample } = current;
     editor.animationCommands.animationPause();
@@ -108,6 +145,7 @@ function install(ctx) {
     take = null;
     sync();
     if (frames.length < 2) return;
+    editor.animationCommands.animationPause();
     const command = editor.timeline.withBase(() => {
       const scene = editor.scene;
       const { data, doc } = addTake(
@@ -136,17 +174,20 @@ function install(ctx) {
     editor.timeline.commands.timelineFrameAll();
     sync();
   }
-  function tick(now) {
+  function tick() {
     raf = requestAnimationFrame(tick);
+    follow?.();
     const current = api()?.current;
-    if (take && now - take.zero >= 12000) finish();
     if (take && current) {
-      const at = (now - take.zero) / 1000;
-      if (take.look.character !== current.character) finish();
-      else if (
-        !take.frames.length ||
-        at - take.frames.at(-1).at >= 1 / 30 - 0.001
-      ) {
+      const at = editor.timeline.time - take.start;
+      if (
+        !editor.timeline.playing ||
+        at >= 12 ||
+        at < take.frames.at(-1).at ||
+        take.look.character !== current.character
+      )
+        finish();
+      else if (at - take.frames.at(-1).at >= 1 / 30 - 0.001) {
         take.frames.push({
           at,
           sample: current.sample.map((v) => +v.toFixed(5)),
@@ -154,27 +195,24 @@ function install(ctx) {
         status.textContent = "Recording · " + at.toFixed(1) + " / 12 s";
       }
     }
-    reference.update(
-      actor,
-      mode?.value === "timeline" ? null : current?.reference,
+    reference.update(actor, current?.reference);
+    lastDrawnSource = mode?.value === "live";
+    const posing = mode?.value === "pose" && actor && !editor.timeline.playing;
+    const manual = poseTools?.update(
+      posing ? actor : null,
+      posing ? (poseSeed ?? poseAt(actor.userData.kilnfall) ?? current) : null,
     );
-    world.draw(mode?.value === "timeline" ? null : actor, current);
+    world.draw(
+      manual || mode?.value === "live" ? actor : null,
+      manual ?? current,
+    );
   }
   raf = requestAnimationFrame(tick);
-  ctx.on("timelinePlaybackStarted", () => {
-    if (!mode || take) return;
-    if (mode.value === "live" && actor?.userData.kilnfall.rest) {
-      mode.value = "timeline";
-      api()?.pause();
-    }
+  ctx.on("timelineFrameChanged", () => {
+    poseSeed = null;
+    follow?.();
+    if (mode?.value === "timeline" || mode?.value === "pose") world.draw();
   });
-  function seek() {
-    clearTimeout(timer);
-    if (mode?.value === "source" && !editor.timeline.playing)
-      timer = setTimeout(() => api()?.seek(editor.timeline.time), 60);
-    if (mode?.value === "timeline") world.draw();
-  }
-  ctx.on("timelineFrameChanged", seek);
   const panel = ctx.addPanel({
     id: "capture",
     title: "Performance capture",
@@ -183,14 +221,15 @@ function install(ctx) {
     render(el) {
       el.innerHTML = `<dialog open style="display:block;position:static;margin:0;padding:0;border:0;width:100%;max-width:none;max-height:none;color:inherit;background:inherit">
       <div style="display:flex;gap:4px;padding:6px 0">
-        <select aria-label="Actor driver" style="flex:1;min-width:0"><option value="live">Live</option><option value="timeline">Timeline</option><option value="source">Scrub video</option></select>
-        <button>Record take</button><button>Expand</button>
+        <select aria-label="Actor driver" style="flex:1;min-width:0"><option value="live">Source</option><option value="timeline">Takes</option><option value="pose">Pose</option></select>
+        <button>Record take</button><button>Expand</button><button class="theme-switch" style="font-size:16px;width:28px"></button>
       </div>
       <div style="display:flex;gap:4px;margin-bottom:6px">
         <button style="flex:1" title="Select or create the scene actor"></button>
         <button title="Save the current studio pose on the actor. Timeline clips take precedence.">Set rest pose</button>
       </div>
       <button style="width:100%;margin-bottom:6px" title="Choose from Project, My assets or Médiathèque, or drop a video asset here">Browse assets · Médiathèque</button>
+      <div class="pose-controls" hidden></div>
       <iframe title="Kilnfall studio" allow="camera; fullscreen" style="display:block;border:0;width:100%;height:clamp(300px,55vh,640px)"></iframe>
     </dialog>`;
       const dialog = el.firstElementChild;
@@ -198,22 +237,34 @@ function install(ctx) {
       frame.src = base() + "?embedded=1";
       mode = dialog.querySelector("select");
       if (actor?.userData.kilnfall.rest) mode.value = "timeline";
-      let expand, browse;
-      [record, expand, status, stamp, browse] =
+      let expand, browse, themeSwitch;
+      [record, expand, themeSwitch, status, stamp, browse] =
         dialog.querySelectorAll("button");
       status.onclick = select;
       stamp.onclick = setPose;
       record.title = "Start a take at the editor playhead, up to 12 seconds.";
+      frame.addEventListener("kilnfall-play", () =>
+        editor.timeline.playing
+          ? editor.animationCommands.animationPause()
+          : editor.animationCommands.animationPlay(),
+      );
+      follow = transport(editor, ctx, api, () => mode.value, themeSwitch);
       mode.title =
-        "Drive the actor from the studio, recorded clips, or paused source video at the playhead.";
+        "ThreeEditor controls both the capture source and recorded takes.";
+      poseTools = handles(
+        editor,
+        dialog.querySelector(".pose-controls"),
+        saveKey,
+      );
+
       mode.onchange = () => {
-        if (take) mode.value = "live";
-        if (mode.value === "timeline") api()?.pause();
-        else {
+        if (mode.value === "pose" && !take) {
           editor.animationCommands.animationPause();
-          if (mode.value === "live") api()?.resume();
-        }
-        seek();
+          poseSeed = lastDrawnSource ? api()?.current : null;
+        } else poseSeed = null;
+
+        if (take) mode.value = "live";
+        follow();
       };
       record.onclick = () => {
         if (take) return finish();
@@ -222,13 +273,17 @@ function install(ctx) {
           status.textContent = "Waiting for the first pose";
           return;
         }
-        editor.animationCommands.animationPause();
         mode.value = "live";
-        api()?.resume();
+        follow();
+        if (!editor.timeline.playing) editor.animationCommands.animationPlay();
+        if (!editor.timeline.playing) {
+          status.textContent = "Set a timeline end frame to record";
+          return;
+        }
         take = {
           frames: [{ at: 0, sample: look.sample.slice() }],
           start: editor.timeline.time,
-          zero: performance.now(),
+
           look: { character: look.character, color: look.color },
         };
         sync();
@@ -239,7 +294,7 @@ function install(ctx) {
           position: big ? "fixed" : "static",
           margin: big ? "auto" : "0",
           width: big ? "96vw" : "100%",
-          background: big ? "#25282c" : "inherit",
+          background: big ? "var(--theme-surface)" : "inherit",
         });
         frame.style.height = big
           ? "calc(96vh - 110px)"
@@ -250,9 +305,8 @@ function install(ctx) {
       }
       disconnectSources = connectSources(editor, frame, browse, () => {
         if (take) finish();
-        clearTimeout(timer);
+
         mode.value = "live";
-        editor.animationCommands.animationPause();
       });
       frame.addEventListener("kilnfall-assets", () => {
         if (dialog.matches(":modal")) resize(false);
@@ -293,8 +347,9 @@ function install(ctx) {
   }, 0);
   return () => {
     clearTimeout(opening);
-    clearTimeout(timer);
+
     cancelAnimationFrame(raf);
+    poseTools?.dispose();
     disconnectSources?.();
     api()?.stop();
     frame?.remove();

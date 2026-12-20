@@ -19,16 +19,24 @@ npm run editor
 Open the [local editor starter](http://127.0.0.1:5194/#edit=http://127.0.0.1:5194/project/app.json). This URL loads a fresh project. **Save a copy before reloading.** Reopen your copy in the same editor and choose **Turn On** for the trusted Kilnfall add-on if prompted. Keep the local server running for model assets.
 
 1. Open **K** in the viewport toolbar to recover the capture panel. Click the actor name to select it and position it in the scene. Use ThreeEditor's viewport controls for the main camera.
-2. **Live** drives the actor from Study, Camera or Video. **Expand** opens the original studio for its camera presets, comparisons, 3D opacity, wrist dragging, capture exports and advanced controls. **Dock** keeps the session. The editor and studio cameras are independent.
-3. **Record take** records the performance at the editor playhead for up to 12 seconds. Click **Finish take** early if desired. **Timeline** plays and scrubs the solved take. Move the clip or edit the two time keys to retime it. Return to **Live** to capture again.
-4. With a file loaded, choose **Scrub video** to seek the source when moving the paused editor playhead. Time zero means the start of the video. Try a front orthographic viewport with **Stage → Reference plane** and turn on landmarks or skeleton. The editor underlay sits behind the actor, so perspective can change its apparent scale. Use **Expand** for exact studio compositing.
-5. **Set rest pose** saves the current studio pose and appearance for times outside clips. The first take supplies a default rest pose. When clips overlap the latest recorded active take wins.
+2. Use the **ThreeEditor timeline** to play, pause, step and scrub. **Source** follows Study, Camera or Video. Time zero maps to the start of the source. Playback speed scales source time. The empty starter range fits a loaded video. Once you author a range or add clips, adjust End in ThreeEditor as needed.
+3. **Record take** starts the editor transport and captures up to 12 seconds. **Finish take** ends early. **Takes** plays the recorded motion. Move the clip or edit its two time keys to retime playback. The newest active take wins overlaps.
+4. Try an orthographic front view with **Stage → Reference plane**. Enable landmarks or skeleton and scrub the source alongside a take or pose. **Expand** opens studio comparison, camera and export tools. The expanded camera is independent of the editor camera. **Dock** returns to the same session.
+5. Use the sun or moon button to change the editor and embedded studio together. The capture controls also follow ThreeEditor theme preferences.
+
+### Manual posing
+
+Choose **Pose** from the driver menu to pause on the current frame. Use **Key pose** to save the starting pose. Move the editor playhead, then drag a joint. Hands and feet use two-link inverse kinematics. Drag the pelvis to translate the body while low feet try to stay planted. Alt-drag to move in depth. Escape cancels a drag.
+
+Each completed drag writes a whole-body key on the **Pose keys** clip. To rotate a joint in local space, select it and use X, Y or Z in 5° steps. Hold Shift for 1° increments. Undo and redo work per edit. Use **Set rest pose** to change the pose outside clips. The first take supplies an initial rest pose.
+
+The handles target the SOMA skeleton in the main viewport. Iris retargets that skeleton, so its proportions can place the mesh slightly away from a handle. Manual edits preserve segment lengths but do not run the capture solver’s full collision or joint-limit checks.
 
 ### ThreeEditor sources
 
 Click **Video** or **Browse assets · Médiathèque** to open ThreeEditor’s input picker. Search by name or tag across Project, My assets and the connected Médiathèque catalog. Pick a video, animation with a video copy, or webcam. You can also drag a card from Assets onto **Browse assets · Médiathèque**. The shared picker includes images and audio, which Kilnfall cannot track. **Local file or ASL studies** keeps the separate signing library accessible.
 
-ThreeEditor manages imported media and can reuse a file already in Project. Kilnfall uses its own video playhead for seeking. Choosing a webcam already active in Streams clones its track so stopping Kilnfall leaves the other input running. The scene stores poses and take timing. The active capture selection, reference layers, studio controls and camera permissions stay in the capture session. The editor needs the local asset server even for saved projects. The optional GNM helper must be started from this branch to accept the editor origin on port 5194. MediaPipe remains the default.
+ThreeEditor manages imported media and can reuse a file already in Project. ThreeEditor drives Kilnfall’s video decoder from its timeline. Choosing a webcam already active in Streams clones its track so stopping Kilnfall leaves the other input running. The scene stores poses and take timing. The active capture selection, reference layers, studio controls and camera permissions stay in the capture session. The editor needs the local asset server even for saved projects. The optional GNM helper must be started from this branch to accept the editor origin on port 5194. MediaPipe remains the default.
 
 ## Run locally
 

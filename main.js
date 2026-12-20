@@ -558,7 +558,8 @@ window.addEventListener("keydown", (e) => {
     )
   )
     return;
-  if (e.key === "," || e.key === ".") stepSource(e.key === "," ? -1 : 1);
+  if (!window.kilnfall && (e.key === "," || e.key === "."))
+    stepSource(e.key === "," ? -1 : 1);
 });
 $("clipTime").oninput = () =>
   seekSource(Math.min(+$("clipTime").value, video.duration - 0.001));
@@ -733,19 +734,8 @@ $("planeAdjust").onclick = () => {
   $("planeAdjust").setAttribute("aria-expanded", !panel.hidden);
 };
 let sourceChange = 0;
-let editorSeek;
-function seekFromEditor(time) {
-  if (mode !== "file" || sample || take.playing || take.recording) return;
-  if (!ready) {
-    editorSeek = time;
-    return;
-  }
-  editorSeek = undefined;
-  seekSource(Math.max(0, Math.min(time, video.duration - 0.001)));
-}
 async function source(type, file, film = "", entry = null, asset = null) {
   sourceChange++;
-  editorSeek = undefined;
   // Preserve the quick-study selection when opening a catalog item.
   if (entry)
     film = Object.keys(films).find((k) => films[k][0] === entry.id) || "";
@@ -872,7 +862,7 @@ async function source(type, file, film = "", entry = null, asset = null) {
       if (data.ready) {
         ready = true;
         updateTake();
-        if (editorSeek !== undefined) return seekFromEditor(editorSeek);
+
         if (
           mode === "file" &&
           initial.has("at") &&
@@ -1317,14 +1307,77 @@ async function run() {
         { record, camera },
       );
     },
-    seek: seekFromEditor,
-    pause: () => {
-      editorSeek = undefined;
-      pause(true);
+    theme,
+    input() {
+      const rate = Number($("clipSpeed").value);
+      const duration = take.playing
+        ? take.duration
+        : mode === "file"
+          ? (sample ? 4 : video.duration) / rate
+          : 12;
+      return {
+        video: mode === "file" && !take.playing,
+        id: [session, mode, preset, ready, rate, duration, take.playing].join(
+          "/",
+        ),
+        duration: Number.isFinite(duration) ? duration : 0,
+      };
     },
-    resume: () => {
-      editorSeek = undefined;
-      pause(false);
+    follow(time, playing, reverse, changed) {
+      if (mode !== "demo" && !ready) return;
+      const running = playing && !reverse;
+      if (take.playing) {
+        if (!running || changed || Math.abs(t - time) > 0.12) {
+          $("scrub").value = String(Math.min(time, take.duration));
+          $("scrub").oninput();
+        }
+        if (paused === running) pause(!running);
+        return;
+      }
+      if (mode === "file") {
+        const offset = sample ? 2 : 0;
+        const end = (sample ? 6 : video.duration) - 0.001;
+        const target = Math.min(
+          end,
+          offset + Math.max(0, time) * Number($("clipSpeed").value),
+        );
+        if (!Number.isFinite(target)) return;
+        if (!running || target >= end) {
+          if (!paused) pause(true);
+          if (
+            !held &&
+            (changed ||
+              Math.abs(video.currentTime - target) > 0.001 ||
+              !lastOverlay)
+          ) {
+            if (sample || reverse) {
+              video.currentTime = target;
+              seekSource(target, true);
+            } else seekSource(target);
+          }
+          return;
+        }
+        startFile = false;
+        if (
+          !held &&
+          !video.seeking &&
+          (changed || paused || Math.abs(video.currentTime - target) > 0.09)
+        )
+          video.currentTime = target;
+      }
+      if (mode === "demo" && !held) {
+        if (!running || changed || Math.abs(time - t) > 0.1) {
+          t = time;
+          pose = { ...(reference?.frame(t) ?? study(preset, t)) };
+          rig.setTracking(false);
+          rig.reset(pose, settings);
+          view.feet.reset();
+        }
+      }
+      if (paused === running) pause(!running);
+    },
+    pause: () => {
+      if (!paused) pause(true);
     },
     stop,
   });
@@ -1618,7 +1671,9 @@ async function run() {
   window.addEventListener("keydown", (e) => {
     if (e.code === "Space" && !["INPUT", "BUTTON"].includes(e.target.tagName)) {
       e.preventDefault();
-      pause(!paused);
+      if (window.kilnfall)
+        window.frameElement.dispatchEvent(new Event("kilnfall-play"));
+      else pause(!paused);
     }
   });
   const graph = $("graph"),

@@ -23,6 +23,12 @@ const {
 } = await bundle.generate({ format: "es" });
 await bundle.close();
 const scene = new T.Scene();
+scene.userData.timeline = {
+  fps: 30,
+  clips: [],
+  frameEnd: 360,
+  kilnfallEnd: 360,
+};
 scene.background = new T.Color(0x353942);
 const actor = new T.Group();
 actor.name = "Kilnfall";
@@ -37,7 +43,7 @@ const key = new T.DirectionalLight(0xfff4ee, 2.4);
 key.position.set(3, 5, 4);
 scene.add(actor, new T.HemisphereLight(0xffffff, 0x87899a, 1.6), key);
 const camera = new T.PerspectiveCamera(40, 1, 0.01, 1000);
-camera.position.set(0, 1, 3.5);
+camera.position.set(0.35, 1, 3.5);
 camera.updateMatrix();
 scene.updateMatrixWorld();
 const app = JSON.stringify({
@@ -60,8 +66,8 @@ const app = JSON.stringify({
     },
   ],
   camera: camera.toJSON(),
-  controls: { center: [0, 1, 0] },
-  viewportTarget: [0, 1, 0],
+  controls: { center: [0.35, 1, 0] },
+  viewportTarget: [0.35, 1, 0],
   scene: scene.toJSON(),
   scripts: {},
   environmentType: "Default",
