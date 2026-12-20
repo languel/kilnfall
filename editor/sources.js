@@ -21,7 +21,7 @@ export function connectSources(editor, frame, button, activate) {
       "Choose a video, a video-backed animation or a webcam for Kilnfall.",
     );
   }
-  function use({ record, file }) {
+  function use({ record, file, path, value }) {
     check(record);
     const studio = api();
     if (!studio)
@@ -30,7 +30,15 @@ export function connectSources(editor, frame, button, activate) {
       );
     if (record.kind !== "webcam" && !file)
       throw new Error("Video file unavailable.");
-    activate();
+    activate({
+      id: record.kind === "webcam" ? undefined : record.id,
+      title: record.title,
+      kind: record.kind,
+      page: record.page,
+      fps: record.fps,
+      path,
+      value: record.kind === "webcam" ? "camera" : value,
+    });
     const input = editor.getMediaInput?.(record.id);
     const camera = input?.srcObject
       ?.getVideoTracks()
@@ -69,9 +77,12 @@ export function connectSources(editor, frame, button, activate) {
       await use(entry);
     });
   };
-  return () => {
-    generation++;
-    if (picker && assets.picker === picker) assets.cancelPicker();
-    frame.removeEventListener("kilnfall-assets", open);
+  return {
+    use,
+    dispose() {
+      generation++;
+      if (picker && assets.picker === picker) assets.cancelPicker();
+      frame.removeEventListener("kilnfall-assets", open);
+    },
   };
 }

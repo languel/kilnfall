@@ -130,8 +130,9 @@ try {
   await p.getByText("Dock", { exact: true }).first().click();
   const driver = p.locator('select[aria-label="Actor driver"]');
   await driver.selectOption("live");
+  await p.getByRole("button", { name: "Character properties" }).click();
   for (const name of ["portrait", "female", "iris", "soma"]) {
-    await studio.locator("#character").selectOption(name);
+    await p.getByLabel("Character model").selectOption(name);
     await p.waitForFunction((name) => {
       const api = document.querySelector('iframe[title="Kilnfall studio"]')
         .contentWindow.kilnfall;
@@ -147,7 +148,7 @@ try {
     }, name);
   }
   console.log("Docking and character changes passed");
-  await studio.locator("#file").click();
+  await p.getByRole("button", { name: "Browse assets · Médiathèque" }).click();
   await p
     .getByRole("searchbox", { name: "Search assets" })
     .fill("Signing fixture");
@@ -173,7 +174,7 @@ try {
     return v.paused && Math.abs(time - v.currentTime) < 0.04;
   }, stopped);
   console.log("Editor theme and native timeline playback passed");
-  await studio.locator("#demo").click();
+  await p.getByLabel("Motion source", { exact: true }).selectOption("study");
   const browse = p.getByRole("button", { name: "Browse assets · Médiathèque" });
   await browse.click();
   await p.locator('[data-asset-id="project:sign.mp4"]').dragTo(browse);
@@ -187,6 +188,7 @@ try {
     4,
     { timeout: 20000 },
   );
+  await studio.getByText("Reference alignment", { exact: true }).click();
   await studio.locator("#referenceLayer").selectOption("over");
   await studio.locator("#referenceDots").check({ force: true });
   await studio.locator("#referenceBones").check({ force: true });
@@ -254,6 +256,85 @@ try {
   });
   expect(counts).toEqual([2, 1, 2, true]);
   console.log("Manual wrist posing, keying and undo passed");
+  await p.evaluate(() => {
+    te.select(te.camera);
+    te.revealProperties("objectTab");
+  });
+  const target = p.getByLabel("Frame target", { exact: true });
+  await target.selectOption({ label: "Kilnfall" });
+  await p.getByLabel("Frame point", { exact: true }).selectOption("face");
+  await p.getByLabel("Tracking", { exact: true }).selectOption("follow");
+  await p.waitForTimeout(200);
+
+  expect(await p.evaluate(() => te.camera.position.y)).toBeGreaterThan(1.35);
+  await target.selectOption("");
+  await p.evaluate(async () => {
+    const file = new File(
+      [await (await fetch("/kilnfall/iris.glb")).blob()],
+      "iris.glb",
+      { type: "model/gltf-binary" },
+    );
+    te.assetBrowser.records.set("testRig", {
+      id: "testRig",
+      title: "Iris from asset",
+      file,
+      kind: "model",
+    });
+  });
+  const drop = async (label, type, id) => {
+    const transfer = await p.evaluateHandle(
+      ([t, i]) => {
+        const d = new DataTransfer();
+        d.setData("application/x-threeditor-" + t, i);
+        return d;
+      },
+      [type, id],
+    );
+    await p
+      .getByLabel(label, { exact: true })
+      .dispatchEvent("drop", { dataTransfer: transfer });
+  };
+  await drop("Character target", "asset", "testRig");
+
+  await p.waitForFunction(() => window.te.selected?.name === "Iris from asset");
+  const imported = await p.evaluate(() => window.te.selected.uuid);
+  expect(
+    await p.evaluate(
+      () => Object.keys(window.te.selected.userData.kilnfall.bindings).length,
+    ),
+  ).toBeGreaterThan(20);
+  await p.getByLabel("Motion source", { exact: true }).selectOption("study");
+  await p.evaluate(() => window.te.timeline.seek(0.5));
+  const arm = () =>
+    p.evaluate(() =>
+      window.te.selected.getObjectByName("LeftArm").quaternion.toArray(),
+    );
+  await p.waitForTimeout(200);
+  const firstArm = await arm();
+  await p.evaluate(() => window.te.timeline.seek(2.4));
+  await expect.poll(arm).not.toEqual(firstArm);
+  await drop(
+    "Character target",
+    "object",
+    await p.evaluate(() => window.te.scene.children[0].uuid),
+  );
+  await expect(p.getByLabel("Character target")).not.toHaveValue(imported);
+  await p.evaluate(async () => {
+    const path = "sign.mp4";
+    const entry = window.te.sourceFiles.get(path);
+    await window.te.assignMediaAsset({
+      record: { id: "test-stream", title: "Signing stream", kind: "video" },
+      file: entry.file,
+    });
+  });
+  await p
+    .getByLabel("Motion source", { exact: true })
+    .selectOption("stream:test-stream");
+  await expect(studio.locator("#localName")).toHaveText("Signing stream");
+  console.log(
+    "Camera framing, rigged asset retargeting, scene drop and assigned stream passed",
+  );
+
   expect(errors.slice(0, 3)).toEqual([]);
   console.log("ASL video, timeline scrub and reference layers passed");
 } finally {

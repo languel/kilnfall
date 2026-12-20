@@ -11,7 +11,7 @@ import { rolldown } from "rolldown";
 import * as T from "three";
 
 const root = realpathSync(
-  process.env.THREEDITOR_DIR || resolve(homedir(), "dev/threeditor"),
+  process.env.THREEDITOR_DIR || resolve(homedir(), "dev/threeditor-framing"),
 );
 const dist = realpathSync("dist");
 const bundle = await rolldown({

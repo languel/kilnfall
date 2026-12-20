@@ -1128,3 +1128,11 @@ body.presenting {
 .embedded #clipSpeed {
   grid-column: 2;
 }
+
+.embedded #stageTools,
+.embedded #tabs {
+  display: none;
+}
+.embedded details:has(> #referenceTools[hidden]) {
+  display: none;
+}

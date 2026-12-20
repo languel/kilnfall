@@ -1,3 +1,4 @@
+import { mapping, properties, setActor } from "./mapping.js";
 import { handles } from "./handles.js";
 import { keyPose, poseAt } from "./pose.js";
 import { transport } from "./transport.js";
@@ -30,24 +31,26 @@ function install(ctx) {
     poseTools,
     poseSeed,
     lastDrawnSource,
-    disconnectSources;
+    sources,
+    mapper;
+  properties(ctx, isActor);
   const api = () => frame?.contentWindow?.kilnfall;
   function sync() {
     world.sync();
-    if (!actor || !editor.scene.getObjectById(actor.id)) {
+    if (!isActor(actor) || !editor.scene.getObjectById(actor.id)) {
       actor = null;
       editor.scene.traverse((o) => {
         if (!actor && isActor(o)) actor = o;
       });
       take = null;
     }
+    mapper?.refresh();
     if (record) {
       record.disabled = !actor;
       stamp.disabled = !actor || !!take;
       record.textContent = take ? "Finish take" : "Record take";
       status.textContent = actor
-        ? actor.name +
-          " · " +
+        ? "Select actor · " +
           actor.userData.kilnfall.takes.length +
           (actor.userData.kilnfall.takes.length === 1 ? " take" : " takes")
         : "Add an actor to capture";
@@ -176,7 +179,10 @@ function install(ctx) {
   }
   function tick() {
     raf = requestAnimationFrame(tick);
+    mapper?.restore();
     follow?.();
+    const data = actor?.userData.kilnfall;
+    if (data) api()?.setCharacter(data.appearance?.character ?? data.character);
     const current = api()?.current;
     if (take && current) {
       const at = editor.timeline.time - take.start;
@@ -215,20 +221,21 @@ function install(ctx) {
   });
   const panel = ctx.addPanel({
     id: "capture",
-    title: "Performance capture",
+    title: "Motion mapping",
     tab: "Kilnfall",
     width: 316,
     render(el) {
       el.innerHTML = `<dialog open style="display:block;position:static;margin:0;padding:0;border:0;width:100%;max-width:none;max-height:none;color:inherit;background:inherit">
+      <div class="mapping"></div>
       <div style="display:flex;gap:4px;padding:6px 0">
-        <select aria-label="Actor driver" style="flex:1;min-width:0"><option value="live">Source</option><option value="timeline">Takes</option><option value="pose">Pose</option></select>
+        <select aria-label="Actor driver" style="flex:1;min-width:0"><option value="live">Capture</option><option value="timeline">Takes</option><option value="pose">Pose</option></select>
         <button>Record take</button><button>Expand</button><button class="theme-switch" style="font-size:16px;width:28px"></button>
       </div>
       <div style="display:flex;gap:4px;margin-bottom:6px">
         <button style="flex:1" title="Select or create the scene actor"></button>
         <button title="Save the current studio pose on the actor. Timeline clips take precedence.">Set rest pose</button>
       </div>
-      <button style="width:100%;margin-bottom:6px" title="Choose from Project, My assets or Médiathèque, or drop a video asset here">Browse assets · Médiathèque</button>
+
       <div class="pose-controls" hidden></div>
       <iframe title="Kilnfall studio" allow="camera; fullscreen" style="display:block;border:0;width:100%;height:clamp(300px,55vh,640px)"></iframe>
     </dialog>`;
@@ -237,8 +244,8 @@ function install(ctx) {
       frame.src = base() + "?embedded=1";
       mode = dialog.querySelector("select");
       if (actor?.userData.kilnfall.rest) mode.value = "timeline";
-      let expand, browse, themeSwitch;
-      [record, expand, themeSwitch, status, stamp, browse] =
+      let expand, themeSwitch;
+      [record, expand, themeSwitch, status, stamp] =
         dialog.querySelectorAll("button");
       status.onclick = select;
       stamp.onclick = setPose;
@@ -297,15 +304,46 @@ function install(ctx) {
           background: big ? "var(--theme-surface)" : "inherit",
         });
         frame.style.height = big
-          ? "calc(96vh - 110px)"
+          ? "calc(96vh - 158px)"
           : "clamp(300px,55vh,640px)";
         expand.textContent = big ? "Dock" : "Expand";
         if (big) dialog.showModal();
         else dialog.open = true;
       }
-      disconnectSources = connectSources(editor, frame, browse, () => {
+      const fields = dialog.querySelector(".mapping");
+      fields.addEventListener(
+        "click",
+        (event) => {
+          if (event.target.closest("button") && dialog.matches(":modal"))
+            resize(false);
+        },
+        true,
+      );
+      fields.addEventListener(
+        "change",
+        (event) => {
+          if (event.target.value === "assets" && dialog.matches(":modal"))
+            resize(false);
+        },
+        true,
+      );
+      mapper = mapping(
+        ctx,
+        dialog.querySelector(".mapping"),
+        () => actor,
+        (o) => {
+          if (take) finish();
+          actor = o;
+          mode.value = "live";
+          sync();
+        },
+        api,
+        (entry) => sources.use(entry),
+      );
+      sources = connectSources(editor, frame, mapper.browse, (source) => {
         if (take) finish();
-
+        if (actor) setActor(ctx, actor, { source }, "Map motion source");
+        mapper.assigned();
         mode.value = "live";
       });
       frame.addEventListener("kilnfall-assets", () => {
@@ -350,7 +388,8 @@ function install(ctx) {
 
     cancelAnimationFrame(raf);
     poseTools?.dispose();
-    disconnectSources?.();
+    sources?.dispose();
+    mapper?.dispose();
     api()?.stop();
     frame?.remove();
     reference.dispose();

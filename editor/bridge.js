@@ -20,7 +20,20 @@ export function studioBridge(params, settings, controls) {
     document.getElementById("videoPicker").showModal();
     document.getElementById("aslTab").click();
   };
-  document.getElementById("tabs").after(local);
+  api.local = local.onclick;
+  api.choose = (id) =>
+    document.getElementById(id === "study" ? "demo" : id).click();
+  api.setCharacter = async (name) => {
+    if (character.disabled || character.value === name) return;
+    character.value = name;
+    await character.onchange();
+  };
+  const tools = document.getElementById("motionTools");
+  tools.querySelector("summary").textContent = "Tracking";
+  const referencePanel = document.createElement("details");
+  referencePanel.innerHTML = "<summary>Reference alignment</summary>";
+  referencePanel.append(document.getElementById("referenceTools"));
+  tools.after(referencePanel);
   return (bones, points, morphs, face, coupling, reference) => {
     if (character.disabled) return;
     api.current = {

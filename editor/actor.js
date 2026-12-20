@@ -1,3 +1,4 @@
+import { sceneRig, frameTargets } from "./rig.js";
 import { poseAt } from "./pose.js";
 import * as T from "three";
 import { createSoma } from "../soma.js";
@@ -95,7 +96,12 @@ async function buildActor(base, character) {
     });
     for (const r of resources) r?.dispose?.();
   }
-  return { group, draw, dispose };
+  return {
+    group,
+    draw,
+    dispose,
+    targets: () => frameTargets((i) => points[i].clone()),
+  };
 }
 
 export function actors(scene, base, redraw, report) {
@@ -110,9 +116,17 @@ export function actors(scene, base, redraw, report) {
     for (const [o, entry] of entries)
       if (!present.has(o)) {
         entry.model?.dispose();
+        delete o.getFramingTargets;
         entries.delete(o);
       }
-    for (const o of present) if (!entries.has(o)) entries.set(o, {});
+    for (const o of present)
+      if (!entries.has(o)) {
+        const e = {};
+        entries.set(o, e);
+        o.getFramingTargets = () =>
+          e.model?.targets() ??
+          frameTargets((i) => new T.Vector3(0, i === 6 ? 1.6 : 1, 0));
+      }
   }
   function draw(liveActor, live) {
     latest = [liveActor, live];
@@ -123,11 +137,29 @@ export function actors(scene, base, redraw, report) {
       const take = k.takes.findLast((a) => k.clocks[a.id] >= 0);
       const look = active || take || k;
       const time = take ? k.clocks[take.id] : -1;
-      if (e.character !== look.character) {
+      if (k.bindings) {
+        if (!e.model && !e.failed) {
+          try {
+            e.model = sceneRig(o, k.bindings);
+          } catch (error) {
+            e.failed = true;
+            report(error.message);
+          }
+        }
+        if (e.model && (e.last !== look || e.time !== time)) {
+          e.last = look;
+          e.time = time;
+          e.model.draw(look, take, time);
+          redraw();
+        }
+        continue;
+      }
+      const { character, color } = k.appearance ?? look;
+      if (e.character !== character) {
         e.model?.dispose();
         e.model = null;
-        e.character = look.character;
-        const task = (e.task = buildActor(base, look.character));
+        e.character = character;
+        const task = (e.task = buildActor(base, character));
         task
           .then((model) => {
             if (closed || e.task !== task || entries.get(o) !== e)
@@ -140,20 +172,25 @@ export function actors(scene, base, redraw, report) {
           })
           .catch((error) => report(error.message));
       }
-      if (!e.model || (e.last === look && e.time === time)) continue;
+      if (!e.model || (e.last === look && e.time === time && e.color === color))
+        continue;
+      e.color = color;
       e.last = look;
       e.time = time;
-      if (active) e.model.draw(look.color, look.sample);
-      else if (take?.manual) e.model.draw(look.color, poseAt(k).sample);
+      if (active) e.model.draw(color, look.sample);
+      else if (take?.manual) e.model.draw(color, poseAt(k).sample);
       else if (take)
-        e.model.draw(look.color, ...interval(take.frames, Math.max(0, time)));
-      else e.model.draw(k.color, k.rest);
+        e.model.draw(color, ...interval(take.frames, Math.max(0, time)));
+      else e.model.draw(color, k.rest);
       redraw();
     }
   }
   function dispose() {
     closed = true;
-    for (const e of entries.values()) e.model?.dispose();
+    for (const [o, e] of entries) {
+      e.model?.dispose();
+      delete o.getFramingTargets;
+    }
     entries.clear();
   }
   sync();

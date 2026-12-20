@@ -9,7 +9,7 @@ Drive SOMA, SOMA Human or Iris with a webcam, local video or scripted studies. U
 The `codex/threeditor` branch adds Kilnfall to a local ThreeEditor scene. Use Node 24 or later. The host checkout stays separate. If it lives elsewhere, set `THREEDITOR_DIR` to its absolute path.
 
 ```sh
-git -C ~/dev/threeditor pull --ff-only origin main
+git clone -b codex/camera-framing https://github.com/languel/threeditor.git ~/dev/threeditor-framing
 git clone -b codex/threeditor https://github.com/languel/kilnfall.git ~/dev/kilnfall-editor
 cd ~/dev/kilnfall-editor
 npm ci
@@ -18,11 +18,13 @@ npm run editor
 
 Open the [local editor starter](http://127.0.0.1:5194/#edit=http://127.0.0.1:5194/project/app.json). This URL loads a fresh project. **Save a copy before reloading.** Reopen your copy in the same editor and choose **Turn On** for the trusted Kilnfall add-on if prompted. Keep the local server running for model assets.
 
-1. Open **K** in the viewport toolbar to recover the capture panel. Click the actor name to select it and position it in the scene. Use ThreeEditor's viewport controls for the main camera.
-2. Use the **ThreeEditor timeline** to play, pause, step and scrub. **Source** follows Study, Camera or Video. Time zero maps to the start of the source. Playback speed scales source time. The empty starter range fits a loaded video. Once you author a range or add clips, adjust End in ThreeEditor as needed.
+1. Open **K → Motion mapping**. Drop a rigged character from Assets or its root from the Outliner onto **Character**. The plus button opens the asset picker. Try Rigged Figure or Cesium Man. Use the gear to open **Properties → Add-ons → Character** for built-in model and color settings.
+2. Choose a **Source** and leave the driver on **Capture**. Use the **ThreeEditor timeline** to play, pause, step and scrub. Time zero maps to the start of the source. Playback speed scales source time. The empty starter range fits a loaded video. Once you author a range or add clips, adjust End in ThreeEditor as needed.
 3. **Record take** starts the editor transport and captures up to 12 seconds. **Finish take** ends early. **Takes** plays the recorded motion. Move the clip or edit its two time keys to retime playback. The newest active take wins overlaps.
-4. Try an orthographic front view with **Stage → Reference plane**. Enable landmarks or skeleton and scrub the source alongside a take or pose. **Expand** opens studio comparison, camera and export tools. The expanded camera is independent of the editor camera. **Dock** returns to the same session.
+4. Select the Director or a scene camera. In Object properties, set **Frame target** to the actor and choose **Frame point** for full body, upper body, face or a hand. **Frame now** works in Free mode. **Keep in frame** allows small movements while **Follow** tracks continuously. For comparison, use a front orthographic camera and **Reference alignment** in the mapping panel.
 5. Use the sun or moon button to change the editor and embedded studio together. The capture controls also follow ThreeEditor theme preferences.
+
+One character receives live capture at a time. Other characters can play recorded takes. Imported humanoids use approximate skeleton retargeting for recognized body and finger joints. Facial expressions require a built-in face rig.
 
 ### Manual posing
 
@@ -30,13 +32,13 @@ Choose **Pose** from the driver menu to pause on the current frame. Use **Key po
 
 Each completed drag writes a whole-body key on the **Pose keys** clip. To rotate a joint in local space, select it and use X, Y or Z in 5° steps. Hold Shift for 1° increments. Undo and redo work per edit. Use **Set rest pose** to change the pose outside clips. The first take supplies an initial rest pose.
 
-The handles target the SOMA skeleton in the main viewport. Iris retargets that skeleton, so its proportions can place the mesh slightly away from a handle. Manual edits preserve segment lengths but do not run the capture solver’s full collision or joint-limit checks.
+The handles target the SOMA skeleton in the main viewport. Iris and imported characters retarget that skeleton, so their proportions can place the mesh slightly away from a handle. Manual edits preserve segment lengths but do not run the capture solver’s full collision or joint-limit checks.
 
 ### ThreeEditor sources
 
-Click **Video** or **Browse assets · Médiathèque** to open ThreeEditor’s input picker. Search by name or tag across Project, My assets and the connected Médiathèque catalog. Pick a video, animation with a video copy, or webcam. You can also drag a card from Assets onto **Browse assets · Médiathèque**. The shared picker includes images and audio, which Kilnfall cannot track. **Local file or ASL studies** keeps the separate signing library accessible.
+Drop a video asset or a scene video plane onto **Source**. Use **…** to search Project, My assets and Médiathèque. Choose video or animation with a video copy. Use **≋** to open **Streams → Audio and video**. Assigned videos and active webcams appear in the Source menu. **Local file / ASL** opens the separate file and signing library controls.
 
-ThreeEditor manages imported media and can reuse a file already in Project. ThreeEditor drives Kilnfall’s video decoder from its timeline. Choosing a webcam already active in Streams clones its track so stopping Kilnfall leaves the other input running. The scene stores poses and take timing. The active capture selection, reference layers, studio controls and camera permissions stay in the capture session. The editor needs the local asset server even for saved projects. The optional GNM helper must be started from this branch to accept the editor origin on port 5194. MediaPipe remains the default.
+ThreeEditor manages imported media and can reuse a file already in Project. ThreeEditor drives Kilnfall’s video decoder from its timeline. Choosing a webcam already active in Streams clones its track so stopping Kilnfall leaves the other input running. The scene stores poses, take timing and project or stream references per actor. Reconnect unavailable inputs after reopening. Local files, reference layers, studio controls and camera permissions stay in the capture session. The editor needs the local asset server even for saved projects. The optional GNM helper must be started from this branch to accept the editor origin on port 5194. MediaPipe remains the default.
 
 ## Run locally
 
