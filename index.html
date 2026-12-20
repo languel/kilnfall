@@ -146,9 +146,11 @@
                 </select>
               </label>
               <div class="alignmentActions">
+                <button id="autoMatch" title="Match the reference to the current puppet joints in front view. Sets X, Y and scale and holds the result in Fixed mode.">Auto match</button>
                 <button id="recalibrate" title="Fit to the paused pose or sample several playing frames. Clears manual offsets.">Recalibrate</button>
                 <button id="planeAdjust" aria-expanded="false" aria-controls="planeSliders">Adjust</button>
               </div>
+              <div id="matchStatus" class="labNote" role="status" hidden></div>
               <div id="planeSliders" hidden>
                 <label for="planeX" title="Move right by a percentage of the fitted video height">X <output>0%</output></label>
                 <input id="planeX" type="range" min="-100" max="100" step="0.1" value="0" />

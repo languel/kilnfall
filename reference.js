@@ -3,13 +3,14 @@ import * as T from "three";
 
 // Fit a front-facing plane with a single scale and translation. Leave rotation
 // and limb differences visible. Source coordinates are normalized before mirroring.
-export function fitReference(data, points, eyes, aspect, mirror, faceView) {
+function referencePairs(data, points, eyes, aspect, mirror, faceView, match) {
   const pairs = [];
-  function add(x, y, target) {
+  function add(x, y, target, weight = 1) {
     pairs.push({
       u: (mirror ? 0.5 - x : x - 0.5) * aspect,
       v: 0.5 - y,
       target,
+      weight,
     });
   }
   const mesh = data?.face?.mesh;
@@ -33,7 +34,7 @@ export function fitReference(data, points, eyes, aspect, mirror, faceView) {
       if (!visible(image[id]) || !visible(image[id + 1])) continue;
       for (const j of [0, 1]) {
         const p = image[id + j];
-        add(p.x, p.y, points[(j === 0) !== mirror ? a : b]);
+        add(p.x, p.y, points[(j === 0) !== mirror ? a : b], p.visibility);
       }
     }
     if (pairs.length === 2 && mesh)
@@ -42,7 +43,93 @@ export function fitReference(data, points, eyes, aspect, mirror, faceView) {
         (mesh[33 * 3 + 1] + mesh[263 * 3 + 1]) / 2,
         eyes[0].clone().lerp(eyes[1], 0.5),
       );
+    if (match) {
+      for (const [i, a, b] of [
+        [13, 13, 41],
+        [15, 14, 42],
+      ]) {
+        for (const j of [0, 1]) {
+          const p = image[i + j];
+          if (visible(p))
+            add(
+              p.x,
+              p.y,
+              points[(j === 0) !== mirror ? a : b],
+              0.4 * p.visibility,
+            );
+        }
+      }
+    }
   }
+  return pairs;
+}
+
+// Fit screen-space translation and uniform scale without rotating the footage.
+// Downweight residuals larger than a hand width so a bad limb cannot drag
+// the entire image with it. Convert back to the manual controls' pivot.
+export function matchAdjustments(base, pairs) {
+  if (!base || pairs.length < 2) return null;
+  let height, x, y;
+  for (let pass = 0; pass < 3; pass++) {
+    let sum = 0,
+      u = 0,
+      v = 0,
+      tx = 0,
+      ty = 0;
+    for (const p of pairs) {
+      const error = pass
+        ? Math.hypot(
+            x + height * p.u - p.target.x,
+            y + height * p.v - p.target.y,
+          )
+        : 0;
+      p.w = p.weight * Math.min(1, 0.08 / Math.max(0.001, error));
+      sum += p.w;
+      u += p.w * p.u;
+      v += p.w * p.v;
+      tx += p.w * p.target.x;
+      ty += p.w * p.target.y;
+    }
+    u /= sum;
+    v /= sum;
+    tx /= sum;
+    ty /= sum;
+    let spread = 0,
+      dot = 0;
+    for (const p of pairs) {
+      spread += p.w * ((p.u - u) ** 2 + (p.v - v) ** 2);
+      dot +=
+        p.w * ((p.u - u) * (p.target.x - tx) + (p.v - v) * (p.target.y - ty));
+    }
+    if (!(spread > 0.0006 && dot > 0)) return null;
+    height = dot / spread;
+    x = tx - u * height;
+    y = ty - v * height;
+  }
+  const scale = height / base.height;
+  const pivot = base.anchor.clone().lerp(base.center, scale);
+  const dx = (x - pivot.x) / base.height,
+    dy = (y - pivot.y) / base.height;
+  if (!(
+    scale >= 0.25 &&
+    scale <= 2.5 &&
+    Math.abs(dx) <= 1 &&
+    Math.abs(dy) <= 1
+  ))
+    return null;
+  return { planeX: 100 * dx, planeY: 100 * dy, planeScale: 100 * scale };
+}
+
+export function fitReference(data, points, eyes, aspect, mirror, faceView) {
+  const pairs = referencePairs(
+    data,
+    points,
+    eyes,
+    aspect,
+    mirror,
+    faceView,
+    false,
+  );
   if (pairs.length < 2) return null;
   const center = new T.Vector3();
   let u = 0,
@@ -174,7 +261,9 @@ export function referencePlane(renderer) {
     layer,
     calibration,
     filter = alignmentFilter();
+  let match;
   function update(ref, points, head, elapsed, faceView) {
+    match = null;
     if (!ref) {
       if (material.map) {
         material.map.dispose();
@@ -222,6 +311,12 @@ export function referencePlane(renderer) {
       );
       const goal = fitReference(data, points, eyes, w / h, mirror, faceView);
       fit = filter(ref.mode, data, goal, elapsed, ref.paused);
+      if (goal)
+        match = () =>
+          matchAdjustments(
+            fit,
+            referencePairs(data, points, eyes, w / h, mirror, faceView, true),
+          );
     }
     const height = fit?.height ?? 2;
     plane.scale.set((height * w * ref.scale) / h, height * ref.scale, 1);
@@ -264,5 +359,5 @@ export function referencePlane(renderer) {
       renderer.autoClear = true;
     }
   }
-  return { update, render };
+  return { update, render, match: () => match?.() };
 }

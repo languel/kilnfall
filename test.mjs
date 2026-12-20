@@ -314,3 +314,27 @@ console.log(
   paused("fixed", {}, goal(1), 0, true);
   assert.equal(paused("fixed", {}, goal(9), 1 / 30, false).center.x, 1);
 }
+
+// Off-center calibration pivot, known alignment and a weak outlier.
+{
+  const { matchAdjustments } = await import("./reference.js");
+  const { Vector3 } = await import("three");
+  const base = {
+    height: 2,
+    center: new Vector3(1, 1, 0),
+    anchor: new Vector3(0, 1, 0),
+  };
+  const pairs = [-0.4, 0, 0.4].map((v) => ({
+    u: 0,
+    v,
+    target: new Vector3(1.45, 0.9 + v * 2.5, 0),
+    weight: 1,
+  }));
+  const result = matchAdjustments(base, pairs);
+  assert.ok(Math.abs(result.planeX - 10) < 1e-6);
+  assert.ok(Math.abs(result.planeY + 5) < 1e-6);
+  assert.ok(Math.abs(result.planeScale - 125) < 1e-6);
+  assert.equal(matchAdjustments(base, [pairs[0], pairs[0]]), null);
+  pairs.push({ u: 0, v: 0, weight: 0.25, target: new Vector3(3, 1, 0) });
+  assert.ok(Math.abs(matchAdjustments(base, pairs).planeX - 10) < 1);
+}

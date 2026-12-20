@@ -655,6 +655,7 @@ export async function stage(host, rig) {
     });
   }
   return {
+    matchReference: reference.match,
     handContact: pairSolver(bind),
     home,
     sourceChanged() {

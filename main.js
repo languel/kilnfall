@@ -712,6 +712,7 @@ for (const el of adjustments) {
   };
 }
 function resetPlane() {
+  $("matchStatus").hidden = true;
   for (const el of adjustments) {
     el.value = el.defaultValue;
     el.oninput();
@@ -1407,6 +1408,21 @@ async function run() {
   };
   $("home").onclick = () => view.home();
   const layer = $("referenceLayer");
+  $("autoMatch").onclick = () => {
+    const result = !seekPending && !waiting && view.matchReference();
+    const status = $("matchStatus");
+    status.hidden = !result;
+    if (!result) {
+      status.textContent = "No reliable fit. Try a frame with a clear face or body.";
+      return;
+    }
+    $("referenceMode").value = "fixed";
+    for (const el of adjustments) {
+      el.value = String(result[el.id]);
+      el.oninput();
+    }
+    if ($("planeSliders").hidden) $("planeAdjust").click();
+  };
   let previousLayer = layer.value;
   layer.onchange = () => {
     $("referenceOptions").hidden = layer.value === "off";
