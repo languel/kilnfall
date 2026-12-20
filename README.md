@@ -26,6 +26,19 @@ Open the [local editor starter](http://127.0.0.1:5194/#edit=http://127.0.0.1:519
 
 One character receives live capture at a time. Other characters can play recorded takes. Imported humanoids use approximate skeleton retargeting for recognized body and finger joints. Facial expressions require a built-in face rig.
 
+### SOMA77 and local figures
+
+In Assets → Mediatheque search for **SOMA77** or **Iris**. Drag a model onto Character. The [SOMA77 GLB](https://languel.github.io/mediatheque/items/soma77/media.glb) uses the [MotionBricks rig](https://github.com/NVlabs/motionbricks/blob/v0.2.0/LICENSE) in metres with Y up. It carries the Apache license in glTF asset extras. The native binding path uses the 77 joint names and Kilnfall bind-relative rotation convention. The [Iris GLB](https://languel.github.io/mediatheque/items/iris-mpfb/media.glb) is an alternative derived from TalkingHead’s CC0 MPFB example. Imported Iris uses generic retargeting. Choose the built-in Iris for facial animation.
+
+Rebuild the reference rig with `node editor/export-soma.mjs /tmp/soma-export`. To add local Unstill sculptures with a private checkout and Chrome installed, run these commands from the Kilnfall worktree.
+
+```sh
+node editor/local-catalog.mjs ~/dev/unstill-catalog ~/dev/unstill/public/figures
+KILNFALL_CATALOG_DIR=~/dev/unstill-catalog npm run editor
+```
+
+Under Assets → Mediatheque → Catalog connection, enter `http://127.0.0.1:5194/figures/` and choose **Connect / refresh**. Search **Unstill**. The local catalog combines a snapshot of public records with private files served over loopback. Restore `https://languel.github.io/mediatheque/` to use the live public catalog. Keep the private files and any projects containing them local unless cleared for distribution.
+
 ### Manual posing
 
 Choose **Pose** from the driver menu to pause on the current frame. Use **Key pose** to save the starting pose. Move the editor playhead, then drag a joint. Hands and feet use two-link inverse kinematics. Drag the pelvis to translate the body while low feet try to stay planted. Alt-drag to move in depth. Escape cancels a drag.

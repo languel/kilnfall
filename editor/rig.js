@@ -1,3 +1,4 @@
+import { soma77 } from "./soma77.js";
 import { Vector3, Quaternion } from "three";
 import { poseAt } from "./pose.js";
 const normal = (name) =>
@@ -51,6 +52,20 @@ export function bindRig(root) {
     if (o.isBone) byName.set(normal(o.name), o);
     byId.set(o.uuid, o);
   });
+  // The generic mapping skips neck, jaw, eye and finger joints. SOMA
+  // captures use bind-relative world rotations in this exact joint order.
+  const native = soma77.map((name) => byName.get(normal(name)));
+  if (native.every((b) => b && b !== root) && new Set(native).size === 77)
+    return Object.fromEntries(
+      native.map((b, i) => [
+        i,
+        {
+          id: b.uuid,
+          rotation: b.quaternion.toArray(),
+          position: b.position.toArray(),
+        },
+      ]),
+    );
   // Khronos RiggedFigure and CesiumMan number the left arm differently.
   if (byName.has("torsojoint1") || byName.has("skeletontorsojoint1")) {
     const cesium = byName.has("skeletontorsojoint1");
@@ -132,6 +147,7 @@ export function sceneRig(root, bindings) {
     .map(([i, b]) => ({ ...b, i: +i, bone: nodes.get(b.id) }))
     .filter((j) => j.bone);
   const map = new Map(joints.map((j) => [j.i, j]));
+  const native = map.size === soma77.length;
   const depth = (o) => (o.parent ? 1 + depth(o.parent) : 0);
   joints.sort((a, b) => depth(a.bone) - depth(b.bone));
   function restore() {
@@ -157,7 +173,7 @@ export function sceneRig(root, bindings) {
   if (!hip || !head)
     throw Error("The mapped skeleton is missing. Rebind the character.");
   const origin = local(hip.bone);
-  const scale = local(head.bone).distanceTo(origin) / 0.599;
+  const scale = native ? 1 : local(head.bone).distanceTo(origin) / 0.599;
   // Use rest lengths so bending a knee never changes camera zoom.
   const reach = Math.max(
     ...[67, 72].map((i) => {
@@ -190,7 +206,7 @@ export function sceneRig(root, bindings) {
         .getWorldQuaternion(new Quaternion())
         .invert();
       let rotation = rot(sample, j.i);
-      if (j.direction && j.direction.lengthSq() > 0 && j.i !== 0) {
+      if (!native && j.direction && j.direction.lengthSq() > 0 && j.i !== 0) {
         const desired = pos(sample, j.i + 1)
           .sub(pos(sample, j.i))
           .normalize();

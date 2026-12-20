@@ -3,7 +3,8 @@ Kilnfall Puppet Studio
 SOMA mesh and skeleton from NVIDIA MotionBricks
 Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES.
 https://github.com/NVlabs/motionbricks
-Assets licensed under CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+NVIDIA rig contributions licensed under Apache-2.0 (see SOMA-LICENSE.txt).
+https://github.com/NVlabs/motionbricks/blob/v0.2.0/LICENSE
 Converted to metres, triangulated and reduced to four skin weights per vertex by Improteca.
 https://github.com/languel/improteca
 

@@ -57,5 +57,6 @@ copyFileSync(
   "node_modules/@mediapipe/tasks-vision/vision_bundle.cjs",
   "public/vision.js",
 );
-for (const f of ["tracker.js", "NOTICE.txt"]) copyFileSync(f, "public/" + f);
+for (const f of ["tracker.js", "NOTICE.txt", "SOMA-LICENSE.txt"])
+  copyFileSync(f, "public/" + f);
 await import("./portrait-bake.mjs");

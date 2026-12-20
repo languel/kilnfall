@@ -13,6 +13,11 @@ import * as T from "three";
 const root = realpathSync(
   process.env.THREEDITOR_DIR || resolve(homedir(), "dev/threeditor-framing"),
 );
+// Optional flat local catalog. Only publish the manifest and model previews
+// to this loopback origin. Never expose a project or its source directory.
+const catalog =
+  process.env.KILNFALL_CATALOG_DIR &&
+  realpathSync(process.env.KILNFALL_CATALOG_DIR);
 const dist = realpathSync("dist");
 const bundle = await rolldown({
   input: "editor/addon.js",
@@ -104,6 +109,18 @@ createServer((req, res) => {
         (path.endsWith("/") ? "text/html" : "application/octet-stream"),
     );
     res.setHeader("Cache-Control", "no-cache");
+    if (
+      catalog &&
+      /^\/figures\/(?:catalog\.json|[a-zA-Z0-9_-]+\.(?:glb|webp))$/.test(path)
+    ) {
+      const file = realpathSync(resolve(catalog, path.slice(9)));
+      if (!file.startsWith(catalog + "/") || !statSync(file).isFile())
+        throw Error();
+      res.setHeader("Content-Length", statSync(file).size);
+      return createReadStream(file)
+        .on("error", () => res.destroy())
+        .pipe(res);
+    }
     if (path === "/project/app.json") return res.end(app);
     if (path === "/project/addon.js") return res.end(code);
     if (path === "/kilnfall/iris.glb")
