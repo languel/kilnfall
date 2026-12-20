@@ -137,9 +137,27 @@
                 <label title="Show detected face, hand and body points on the source plane.">Landmarks <input type="checkbox" id="referenceDots" /></label>
                 <label title="Connect the detected body and hand joints on the source plane.">Skeleton <input type="checkbox" id="referenceBones" /></label>
               </div>
-              <label title="Keep the current size and position while the source plays or you scrub. Unlock to follow the performer.">
-                Lock alignment <input type="checkbox" id="referenceLock" />
+              <label class="labSelect" title="Fixed holds one calibration. Adaptive adjusts slowly for sustained changes. Follow fits the puppet continuously.">
+                Alignment
+                <select id="referenceMode">
+                  <option value="fixed">Fixed</option>
+                  <option value="adaptive">Adaptive</option>
+                  <option value="follow">Follow</option>
+                </select>
               </label>
+              <div class="alignmentActions">
+                <button id="recalibrate" title="Fit to the paused pose or sample several playing frames. Clears manual offsets.">Recalibrate</button>
+                <button id="planeAdjust" aria-expanded="false" aria-controls="planeSliders">Adjust</button>
+              </div>
+              <div id="planeSliders" hidden>
+                <label for="planeX" title="Move right by a percentage of the fitted video height">X <output>0%</output></label>
+                <input id="planeX" type="range" min="-100" max="100" step="0.1" value="0" />
+                <label for="planeY" title="Move up by a percentage of the fitted video height">Y <output>0%</output></label>
+                <input id="planeY" type="range" min="-100" max="100" step="0.1" value="0" />
+                <label for="planeScale" title="Scale the reference about the performer">Scale <output>100%</output></label>
+                <input id="planeScale" type="range" min="25" max="250" step="0.5" value="100" />
+                <button id="planeReset">Reset adjustments</button>
+              </div>
             </div>
           </div>
           <div id="panes" hidden>
@@ -245,6 +263,7 @@
                   Step fps <input id="stepRate" type="number" step="any" min="1" max="240" value="30" />
                 </label>
               </div>
+              <button id="recompute" hidden title="Run tracking again on this frame with fresh context, bypassing saved observations.">Recompute pose</button>
             </div>
             <div id="take">
               <div class="row">

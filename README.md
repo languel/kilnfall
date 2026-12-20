@@ -47,7 +47,11 @@ Enable **Landmarks** for source body (green), hand (blue) and face (yellow) poin
 
 Use **Previous frame** (comma) and **Next frame** (period) below the video to pause and inspect a frame. **Step fps** sets the interval for those buttons independently of playback speed. The studio uses catalog rates when available and otherwise starts at 30 fps and estimates the rate during playback. You can override the rate. Stepping is time-based and may skip or repeat frames in variable-rate video.
 
-The fit uses visible body landmarks or the outer eye corners in Face view. It preserves the source aspect ratio, so differences in proportions and pose remain visible. Pause on a clear frame and check **Lock alignment** to keep the same scale and position as you scrub. Unlock for automatic fitting. File takes use the original clip. Camera takes store landmarks only.
+The fit uses visible body landmarks or the outer eye corners in Face view. It preserves the source aspect ratio, so differences in proportions and pose remain visible. **Fixed** (default) holds the median fit of seven observations during playback or the current fit when enabled while paused. **Adaptive** slowly adjusts after a sustained change. **Follow** fits continuously, including on a paused seek. Switching to Fixed freezes the current fit.
+
+Pause on a clear frame and use **Recalibrate** to refit the plane and clear manual offsets. **Adjust** moves X and Y in percent of fitted video height and scales around the performer. **Reset adjustments** keeps the calibration. Orthographic projection keeps the puppet at a constant scale even when the source performer changes apparent size.
+
+Below the paused file transport, **Recompute pose** runs tracking again with fresh neighboring frames and bypasses saved observations. It keeps the playhead, the scene travel origin and any fixed plane calibration. File takes use the original clip. Camera takes store landmarks only.
 
 ## First session
 

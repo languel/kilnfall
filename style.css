@@ -1066,3 +1066,24 @@ body.presenting {
   min-height: 0;
   outline: none;
 }
+
+.alignmentActions {
+  display: flex;
+  gap: 6px;
+  margin-top: 9px;
+}
+.alignmentActions button,
+#planeReset,
+#recompute {
+  flex: 1;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  min-height: 30px;
+}
+#planeReset {
+  width: 100%;
+  margin-top: 8px;
+}
+#planeAdjust[aria-expanded="true"] {
+  background: var(--well);
+}

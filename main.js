@@ -296,7 +296,7 @@ function resetTravel(preserve = false) {
   wristHistory.length = 0;
   handContact?.reset();
   anchor.reset();
-  travel.reset();
+  travel.reset(preserve && mode === "file" && !take.playing);
   revision++;
   epoch++;
   lastFrame = -1;
@@ -338,6 +338,7 @@ let slow = false,
 function updateTake() {
   const active = take.recording || take.playing;
   $("take").classList.toggle("active", take.recording);
+  $("recompute").hidden = !paused || sample;
   $("clipSeek").hidden = active || !ready || mode !== "file";
   $("clipStep").hidden =
     $("clipTime").hidden =
@@ -463,7 +464,10 @@ function finishSeek(frames) {
     }
     processFrame(f, sample === end);
   }
-  if (!waiting) previewFrame();
+  if (!waiting) {
+    revision++; // Commit the solved root even while the simulation clock is stopped.
+    previewFrame();
+  }
 }
 let seekPending = false,
   previewFrame;
@@ -554,7 +558,10 @@ window.addEventListener("keydown", (e) => {
 });
 $("clipTime").oninput = () =>
   seekSource(Math.min(+$("clipTime").value, video.duration - 0.001));
-function seekSource(target) {
+$("recompute").onclick = () => {
+  if (paused && !seekPending) seekSource(video.currentTime, true);
+};
+function seekSource(target, force = false) {
   if (!ready || take.playing || take.recording || mode !== "file") return;
   if (held) hold(false);
   if (!paused) pause(true);
@@ -565,6 +572,7 @@ function seekSource(target) {
   const direction = target >= 0.24 ? -1 : 1;
   const times = previewSamples(target, direction);
   seekPending = {
+    checked: force,
     target,
     times,
     frames: [],
@@ -574,7 +582,7 @@ function seekSource(target) {
   if (reviewVideo.src !== url) reviewVideo.src = url;
   $("signal").textContent = "Inspecting frame…";
   canvas.width = 1;
-  video.currentTime = target;
+  if (!force) video.currentTime = target;
   displaySourceTime();
 }
 function updateTime() {
@@ -692,6 +700,33 @@ function issue(msg) {
   source("demo");
   notice(msg);
 }
+let calibration = 0;
+const adjustments = [...$("planeSliders").querySelectorAll("input")];
+for (const el of adjustments) {
+  el.oninput = () => {
+    el.previousElementSibling.querySelector("output").value = el.value + "%";
+    el.style.setProperty(
+      "--at",
+      (100 * (el.value - el.min)) / (el.max - el.min) + "%",
+    );
+  };
+}
+function resetPlane() {
+  for (const el of adjustments) {
+    el.value = el.defaultValue;
+    el.oninput();
+  }
+}
+$("planeReset").onclick = resetPlane;
+$("recalibrate").onclick = () => {
+  resetPlane();
+  calibration++;
+};
+$("planeAdjust").onclick = () => {
+  const panel = $("planeSliders");
+  panel.hidden = !panel.hidden;
+  $("planeAdjust").setAttribute("aria-expanded", !panel.hidden);
+};
 let sourceChange = 0;
 async function source(type, file, film = "", entry = null) {
   sourceChange++;
@@ -723,7 +758,7 @@ async function source(type, file, film = "", entry = null) {
   mode = type;
   if (type === "file") configureRate(entry?.fps);
   $("referenceTools").hidden = type === "demo";
-  $("referenceLock").checked = false;
+  resetPlane();
   const compare = $("compare");
   compare.querySelector('[value="source"]').disabled = type === "demo";
   if (type === "demo" && compare.value === "source") compare.value = "single";
@@ -921,12 +956,15 @@ function processFrame(data, display = true) {
       anchor.reset();
       portrait = solved.portrait;
       switchCount = 0;
-      travel.reset();
+      travel.reset(mode === "file" && !take.playing);
       revision++;
     }
-    if (solved.travel && !portrait)
+    if (solved.travel && !portrait) {
+      const fresh = !travel.positioned;
       travel.observe(data.image, data.pose, data.aspect, data.mediaTime);
-    else travel.resetContact();
+      // Snap to the first measured root after a cut, before fitting the plane.
+      if (fresh && travel.positioned) revision++;
+    } else travel.resetContact();
     if (portrait && solved.portrait) {
       $("portraitSignal").textContent =
         anchor.apply(
@@ -1372,8 +1410,7 @@ async function run() {
   let previousLayer = layer.value;
   layer.onchange = () => {
     $("referenceOptions").hidden = layer.value === "off";
-    if (layer.value === "off") $("referenceLock").checked = false;
-    else if (previousLayer === "off") view.align("z");
+    if (layer.value !== "off" && previousLayer === "off") view.align("z");
     previousLayer = layer.value;
   };
   for (const name of ["reference", "world"]) {
@@ -1529,6 +1566,7 @@ async function run() {
   function tick(now) {
     const elapsed = Math.min(0.08, (now - prev) / 1000) * (slow ? 0.5 : 1);
     prev = now;
+    $("recompute").disabled = !!seekPending || video.seeking;
     if (paused && seekPending && !video.seeking) detect(now, true);
     if (!paused) {
       if (rig.tracking !== (mode !== "demo")) {
@@ -1686,13 +1724,27 @@ async function run() {
         session,
         mirror,
         data: seekPending ? null : lastOverlay,
+        awaitingRoot:
+          !paused &&
+          enabled &&
+          !travel.positioned &&
+          [23, 24].every(
+            (i) =>
+              lastOverlay?.image?.[i]?.visibility > 0.55 &&
+              lastOverlay.image[i].y < 1,
+          ),
         crop: sample ? crop() : [0, 0, image.videoWidth, image.videoHeight],
         layer: layer.value,
         opacity: +$("referenceOpacity").value / 100,
         worldOpacity: +$("worldOpacity").value / 100,
         landmarks: $("referenceDots").checked,
         skeleton: $("referenceBones").checked,
-        lock: $("referenceLock").checked,
+        mode: $("referenceMode").value,
+        calibration,
+        paused,
+        scale: +$("planeScale").value / 100,
+        x: +$("planeX").value / 100,
+        y: +$("planeY").value / 100,
       };
     }
     view.draw(pose, paused ? 0 : elapsed, motion);

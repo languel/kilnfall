@@ -63,9 +63,82 @@ export function fitReference(data, points, eyes, aspect, mirror, faceView) {
   }
   const height = Math.sqrt(stage / source);
   if (!(source > 0.0006 && height > 0.09 && height < 18)) return null;
+  const anchor = center.clone();
   center.x -= u * height;
   center.y -= v * height;
-  return { center, height };
+  return { center, height, anchor };
+}
+
+// Fit only on distinct tracker observations. A paused frame is a deliberate
+// single-frame calibration. Repeated renders and seeks must not drift it.
+export function alignmentFilter() {
+  let fit,
+    previous,
+    samples = [],
+    fixed = false,
+    mode,
+    sustained = 0;
+  function median() {
+    const mid = (f) =>
+      samples.map(f).sort((a, b) => a - b)[Math.floor(samples.length / 2)];
+    return {
+      height: mid((s) => s.height),
+      center: new T.Vector3(
+        ...["x", "y", "z"].map((k) => mid((s) => s.center[k])),
+      ),
+      anchor: new T.Vector3(
+        ...["x", "y", "z"].map((k) => mid((s) => s.anchor[k])),
+      ),
+    };
+  }
+  return (next, observation, goal, dt, paused) => {
+    if (mode !== next) {
+      mode = next;
+      samples = [];
+      sustained = 0;
+      fixed = next === "fixed" && !!fit;
+      previous = null;
+    }
+    if (fixed || !goal) return fit;
+    if (mode === "follow") {
+      if (!fit || paused) return (fit = goal);
+      const t = 1 - Math.exp(-dt / 0.085);
+      fit.center.lerp(goal.center, t);
+      fit.anchor.lerp(goal.anchor, t);
+      fit.height += (goal.height - fit.height) * t;
+      return fit;
+    }
+    if (paused && mode === "fixed") {
+      fixed = true;
+      return (fit ??= goal);
+    }
+    if (observation !== previous) {
+      previous = observation;
+      samples.push(goal);
+      if (samples.length > 7) samples.shift();
+    }
+    if (!fit) fit = goal;
+    if (mode === "fixed") {
+      if (samples.length === 7) {
+        fit = median();
+        fixed = true;
+      }
+      return fit;
+    }
+    if (paused || samples.length < 5) return fit;
+    const target = median();
+    const delta = target.center.distanceTo(fit.center) / fit.height;
+    const ratio = target.height / fit.height;
+    if (Math.abs(ratio - 1) < 0.035 && delta < 0.02) sustained = 0;
+    else sustained += dt;
+    if (sustained > 0.35) {
+      const t = 1 - Math.exp(-dt / 0.9);
+      fit.center.lerp(target.center, t);
+      fit.anchor.lerp(target.anchor, t);
+      fit.height += (target.height - fit.height) * t;
+    }
+    return fit;
+  };
 }
 
 export function referencePlane(renderer) {
@@ -95,14 +168,19 @@ export function referencePlane(renderer) {
     }),
   );
   const screen = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  let fit, key, previous, layer;
+  let fit,
+    key,
+    previous,
+    layer,
+    calibration,
+    filter = alignmentFilter();
   function update(ref, points, head, elapsed, faceView) {
     if (!ref) {
       if (material.map) {
         material.map.dispose();
         material.map = null;
       }
-      fit = key = previous = null;
+      previous = null;
       return;
     }
     const { video, mirror, crop, data } = ref;
@@ -129,29 +207,30 @@ export function referencePlane(renderer) {
       material.map = texture;
       material.needsUpdate = true;
       previous = video;
+    }
+    if (key !== nextKey || calibration !== ref.calibration) {
+      calibration = ref.calibration;
       key = nextKey;
+      filter = alignmentFilter();
       fit = null;
     }
-    if (!fit || !ref.lock) {
+    if (data && !ref.awaitingRoot) {
       const eyes = [-0.046, 0.046].map((x) =>
         new T.Vector3(x, 1.647, 0.071)
           .applyQuaternion(head.quaternion)
           .add(head.position),
       );
       const goal = fitReference(data, points, eyes, w / h, mirror, faceView);
-      if (goal) {
-        if (!fit || !elapsed) fit = goal;
-        else {
-          const t = 1 - Math.exp(-elapsed / 0.085);
-          fit.center.lerp(goal.center, t);
-          fit.height += (goal.height - fit.height) * t;
-        }
-      }
+      fit = filter(ref.mode, data, goal, elapsed, ref.paused);
     }
     const height = fit?.height ?? 2;
-    plane.scale.set((height * w) / h, height, 1);
-    if (fit) plane.position.copy(fit.center);
-    else plane.position.set(0, 1, 0);
+    plane.scale.set((height * w * ref.scale) / h, height * ref.scale, 1);
+    if (fit) {
+      // Scale about the performer, including when they are far off-center.
+      plane.position.copy(fit.anchor).lerp(fit.center, ref.scale);
+    } else plane.position.set(0, 1, 0);
+    plane.position.x += ref.x * height;
+    plane.position.y += ref.y * height;
     material.opacity = ref.opacity;
     fade.material.opacity = 1 - ref.worldOpacity;
     guides(ref);

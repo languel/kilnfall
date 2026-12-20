@@ -43,9 +43,10 @@ export function travelTracker() {
     lastTime,
     history = [];
   let ankles = [[], []];
-  function reset() {
+  function reset(keepOrigin = false) {
     contact.reset();
-    current = origin = lastTime = null;
+    if (!keepOrigin) current = origin = null;
+    lastTime = null;
     history = [];
     ankles = [[], []];
   }
@@ -55,7 +56,8 @@ export function travelTracker() {
     if (!m) return contact.reset();
     contact.observe(image, time, m.scale, pose);
     const dt = clamp(time - lastTime, 1 / 120, 0.15);
-    if (!origin) origin = current = m;
+    if (lastTime === null) current = m;
+    if (!origin) origin = m;
     lastTime = time;
     history.push(m.scale);
     if (history.length > 3) history.shift();
@@ -127,6 +129,9 @@ export function travelTracker() {
     contact: contact.read,
     resetContact: contact.reset,
     support,
+    get positioned() {
+      return lastTime !== null;
+    },
     get calibrated() {
       return !!origin;
     },

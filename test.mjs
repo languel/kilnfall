@@ -287,3 +287,30 @@ console.log(
   update({ data: null, mirror: false, landmarks: true, skeleton: true });
   assert.ok(plane.children.every((m) => !m.visible));
 }
+
+{
+  const { alignmentFilter } = await import("./reference.js");
+  const { Vector3 } = await import("three");
+  const fit = alignmentFilter();
+  const goal = (x) => ({
+    center: new Vector3(x, 0, 0),
+    anchor: new Vector3(),
+    height: x + 1,
+  });
+  const frame = {};
+  for (let i = 0; i < 30; i++) fit("fixed", frame, goal(20), 1 / 60, false);
+  for (let i = 0; i < 6; i++) fit("fixed", {}, goal(2), 1 / 60, false);
+  assert.equal(fit("fixed", {}, goal(8), 0, true).height, 3);
+  assert.equal(fit("adaptive", {}, goal(4), 0, true).center.x, 2);
+  for (let i = 0; i < 8; i++)
+    assert.equal(fit("adaptive", {}, goal(4), 1 / 60, false).center.x, 2);
+  const adapted = Array.from({ length: 45 }, () =>
+    fit("adaptive", {}, goal(4), 1 / 60, false),
+  ).at(-1);
+  assert.ok(adapted.center.x > 2 && adapted.center.x < 4);
+  assert.equal(fit("follow", {}, goal(7), 0, true).center.x, 7);
+  assert.equal(fit("fixed", {}, goal(8), 0, true).center.x, 7);
+  const paused = alignmentFilter();
+  paused("fixed", {}, goal(1), 0, true);
+  assert.equal(paused("fixed", {}, goal(9), 1 / 30, false).center.x, 1);
+}

@@ -24,6 +24,10 @@ try {
     console.log(t, await el("stance").innerText());
   }
   await seek(11.8);
+  await el("recompute").click();
+  await expect(el("signal")).toHaveText("Frame tracked", { timeout: 10000 });
+  await expect(el("clipPosition")).toContainText("11.800 /");
+  await expect(el("play")).toHaveAttribute("title", "Resume simulation");
   await expect(el("stepRate")).toHaveValue("24");
   await page.keyboard.press(".");
   await expect(el("signal")).toHaveText("Frame tracked", { timeout: 10000 });
