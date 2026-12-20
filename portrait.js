@@ -386,8 +386,8 @@ function oralCavity() {
   group.add(throat, teeth(false), tissue(0xa24949, -10, 53, 26, 6, 26), lower);
   return { group, lower, tongue };
 }
-export async function createPortrait(source, bind, female) {
-  const response = await fetch("./portrait.bin");
+export async function createPortrait(source, bind, female, base = "./") {
+  const response = await fetch(base + "portrait.bin");
   if (!response.ok) throw new Error("SOMA lighting unavailable");
   const g = surface(
     source.geometry,

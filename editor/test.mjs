@@ -1,0 +1,157 @@
+import { chromium, expect } from "@playwright/test";
+const b = await chromium.launch({
+  channel: "chrome",
+  args: ["--enable-unsafe-swiftshader"],
+});
+try {
+  const p = await b.newPage({ viewport: { width: 1450, height: 900 } });
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  p.on("console", (m) => {
+    if (m.type() === "error") console.log(m.text().slice(0, 200));
+  });
+  const origin = "http://127.0.0.1:5194";
+  // Inspect the real editor API only in this isolated test browser.
+  await p.route(origin + "/", async (r) => {
+    const response = await r.fetch();
+    await r.fulfill({
+      response,
+      body: (await response.text()).replace(
+        "const editor = await",
+        "const editor = window.te = await",
+      ),
+    });
+  });
+  await p.goto(origin + "/#edit=" + origin + "/project/app.json", {
+    waitUntil: "domcontentloaded",
+  });
+  const studio = p.frameLocator('iframe[title="Kilnfall studio"]');
+  const ready = () =>
+    p.waitForFunction(
+      () =>
+        window.te?.scene.children[0]?.children.length &&
+        document.querySelector('iframe[title="Kilnfall studio"]')?.contentWindow
+          ?.kilnfall?.current,
+    );
+  await ready();
+  await p.getByRole("button", { name: "Record take", exact: true }).click();
+  await p.waitForTimeout(1150);
+  await p.getByText("Finish take", { exact: true }).click();
+  const result = await p.evaluate(() => {
+    const e = window.te,
+      o = e.scene.children[0],
+      k = () => o.userData.kilnfall,
+      track = k().takes[0],
+      t = e.timeline;
+    const check = (x) => {
+      t.seek(x);
+      return o.children[0].children[0].children[10].quaternion.toArray();
+    };
+    const end = track.frames.at(-1).at;
+    const first = check(0),
+      middle = check(end / 2),
+      last = check(end),
+      again = check(0);
+    const saved = JSON.parse(JSON.stringify(e.toJSON()));
+    e.undo();
+    const undone = k().takes.length;
+    e.redo();
+    return {
+      first,
+      middle,
+      last,
+      again,
+      saved,
+      undone,
+      redo: check(end / 2),
+      end,
+    };
+  });
+  expect(result.first).toEqual(result.again);
+  expect(result.first).not.toEqual(result.last);
+  expect(result.undone).toBe(0);
+  expect(result.redo).toEqual(result.middle);
+  const actor = result.saved.scene.object.children[0];
+  expect(actor.children).toBeUndefined();
+  expect(
+    actor.userData.kilnfall.takes[0].frames.every((f) =>
+      f.sample.every(Number.isFinite),
+    ),
+  ).toBe(true);
+  expect(Object.values(actor.userData.kilnfall.clocks)).toEqual([-1]);
+  await p.route("**/project/app.json*", (route) =>
+    route.fulfill({ json: result.saved }),
+  );
+  await p.reload({ waitUntil: "domcontentloaded" });
+  await p.getByText("Turn On", { exact: true }).click();
+  await ready();
+  expect(
+    await p.evaluate((end) => {
+      const e = window.te;
+      e.timeline.seek(end / 2);
+      return e.scene.children[0].children[0].children[0].children[10].quaternion.toArray();
+    }, result.end),
+  ).toEqual(result.middle);
+  console.log("Record, seek, undo, redo and reopen passed");
+  await p.getByText("Expand", { exact: true }).first().click();
+  await expect(studio.locator("#scene")).toBeVisible();
+  await p.getByText("Dock", { exact: true }).first().click();
+  const driver = p.locator('select[aria-label="Actor driver"]');
+  await driver.selectOption("live");
+  for (const name of ["portrait", "female", "iris", "soma"]) {
+    await studio.locator("#character").selectOption(name);
+    await p.waitForFunction((name) => {
+      const api = document.querySelector('iframe[title="Kilnfall studio"]')
+        .contentWindow.kilnfall;
+      const group = window.te.scene.children[0].children[0];
+      return (
+        api.current.character === name &&
+        group &&
+        (name === "soma"
+          ? group.children[0].visible
+          : group.children[1]?.type ===
+            (name === "iris" ? "Group" : "SkinnedMesh"))
+      );
+    }, name);
+  }
+  console.log("Docking and character changes passed");
+  await studio.locator("#pick").setInputFiles("asl/flat-palm.mp4");
+  await expect(studio.locator("#monitor video")).toHaveJSProperty(
+    "readyState",
+    4,
+    { timeout: 20000 },
+  );
+  await studio.locator("#referenceLayer").selectOption("over");
+  await studio.locator("#referenceDots").check({ force: true });
+  await studio.locator("#referenceBones").check({ force: true });
+  await driver.selectOption("source");
+  await p.evaluate(() => window.te.timeline.seek(2.2));
+  await p.waitForFunction(() =>
+    window.te.scene.children[0].children.some(
+      (o) =>
+        o.material?.map?.isVideoTexture &&
+        Math.abs(o.material.map.image.currentTime - 2.2) < 0.05,
+    ),
+  );
+  await studio.locator("#referenceLayer").selectOption("under");
+  await p.waitForFunction(() =>
+    window.te.scene.children[0].children.some(
+      (o) => o.material?.map?.isVideoTexture && o.material.depthTest,
+    ),
+  );
+  await p.waitForTimeout(500);
+  await p.getByText("Set rest pose", { exact: true }).click();
+  expect(
+    await p.evaluate(() => window.te.scene.children[0].userData.kilnfall.rest),
+  ).toEqual(
+    await p.evaluate(
+      () =>
+        document.querySelector('iframe[title="Kilnfall studio"]').contentWindow
+          .kilnfall.current.sample,
+    ),
+  );
+  expect(errors.slice(0, 3)).toEqual([]);
+  console.log("ASL video, timeline scrub and reference layers passed");
+} finally {
+  await b.close();
+}

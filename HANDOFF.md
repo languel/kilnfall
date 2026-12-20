@@ -2,7 +2,18 @@
 
 [Live studio](https://languel.github.io/kilnfall/) · [User guide](README.md) · [Builds and deployments](https://github.com/languel/kilnfall/actions)
 
-The current application is the browser puppet in this repository. On the original development machine the checkout is at `~/dev/kilnfall/capture/puppet`. A fresh clone of `languel/kilnfall` is self-contained. Run the commands below from the directory containing `package.json`.
+## ThreeEditor integration
+
+Work in `~/dev/kilnfall-editor` on `codex/threeditor`. The [launcher and workflow](README.md#threeeditor-worktree) use an unmodified `~/dev/threeditor`, tested with origin/main at `051fb42`. [editor/serve.mjs](editor/serve.mjs) serves the host, a starter project, a bundled ES module and the built studio on one loopback origin. Restart `npm run editor` after edits. Run `npm run test:editor` in another terminal with Chrome installed. Standalone checks remain `npm test`, `npm run build` and `node pages-test.mjs`.
+
+- [editor/addon.js](editor/addon.js) registers the capture panel and runtime. A persistent same-origin studio frame owns the solver and devices. [editor/bridge.js](editor/bridge.js) samples after clearance and shoulder corrections. The docked frame skips the second stage render.
+- [editor/actor.js](editor/actor.js) rebuilds transient geometry under a transformable Group using [soma.js](soma.js). The editor and runtime both sample the same pose stream. [editor/reference.js](editor/reference.js) copies guide buffers into the editor window for WebGL compatibility.
+- [editor/motion.js](editor/motion.js) stores solved samples in version 1 of actor.userData.kilnfall. Each native clip animates a scalar time in seconds for its take. The baseline clock is -1. Position and expression values interpolate linearly and rotations use slerp. Preserve channel and bone order when reading saved takes. Recording updates the actor and timeline in one undo command.
+- Current limits include whole-take editing, synchronous asset hosting on the editor origin and session-only source media. Deleting a clip leaves its take data on the actor. Per-bone key editing, pruning unused takes and self-contained publishing are future work.
+
+## Standalone studio
+
+The original application is the browser puppet in this repository. On the original development machine the checkout is at `~/dev/kilnfall/capture/puppet`. A fresh clone of `languel/kilnfall` is self-contained. Run the commands below from the directory containing `package.json`.
 
 ## Resume development
 

@@ -1,3 +1,4 @@
+import { studioBridge } from "./editor/bridge.js";
 import { handStudies } from "./asl.js";
 import { base, loadCatalog, videoPicker } from "./library.js";
 import { labSession } from "./face-lab.js";
@@ -34,7 +35,9 @@ import { stage } from "./view.js";
 import { study } from "./motion.js";
 const $ = (id) => document.getElementById(id);
 const localOrigin = "http://127.0.0.1:5193";
-const localStudio = location.origin === localOrigin;
+const localStudio =
+  location.origin === localOrigin ||
+  location.origin === "http://127.0.0.1:5194";
 const initial = new URLSearchParams(location.search);
 const faceSelect = $("faceMode");
 if (!localStudio)
@@ -107,7 +110,8 @@ try {
 theme(
   preferred
     ? preferred === "dark"
-    : matchMedia("(prefers-color-scheme: dark)").matches,
+    : initial.has("embedded") ||
+        matchMedia("(prefers-color-scheme: dark)").matches,
 );
 $("theme").onclick = () => {
   const dark = !document.documentElement.classList.contains("dark");
@@ -1277,6 +1281,21 @@ window.addEventListener("pagehide", stop);
 async function run() {
   const rig = puppet(await load({ locateFile: () => wasm }));
   const view = await stage($("canvas"), rig);
+  const capture = studioBridge(initial, settings, {
+    seek(time) {
+      if (
+        mode === "file" &&
+        !sample &&
+        !take.playing &&
+        !take.recording &&
+        ready
+      )
+        seekSource(Math.max(0, Math.min(time, video.duration - 0.001)));
+    },
+    pause: () => pause(true),
+    resume: () => pause(false),
+    stop,
+  });
   handContact = view.handContact;
   function refreshTilt() {
     if (paused && rig.tracking) {
@@ -1413,7 +1432,8 @@ async function run() {
     const status = $("matchStatus");
     status.hidden = !result;
     if (!result) {
-      status.textContent = "No reliable fit. Try a frame with a clear face or body.";
+      status.textContent =
+        "No reliable fit. Try a frame with a clear face or body.";
       return;
     }
     $("referenceMode").value = "fixed";
@@ -1763,6 +1783,7 @@ async function run() {
         y: +$("planeY").value / 100,
       };
     }
+    motion.capture = capture;
     view.draw(pose, paused ? 0 : elapsed, motion);
     const readout = travel.calibrated
       ? "X " + motion.x.toFixed(2) + " · Z " + motion.z.toFixed(2) + " m"

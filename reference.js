@@ -359,5 +359,5 @@ export function referencePlane(renderer) {
       renderer.autoClear = true;
     }
   }
-  return { update, render, match: () => match?.() };
+  return { plane, update, render, match: () => match?.() };
 }

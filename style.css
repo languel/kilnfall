@@ -1087,3 +1087,25 @@ body.presenting {
 #planeAdjust[aria-expanded="true"] {
   background: var(--well);
 }
+
+/* The editor's viewport is the stage while capture is docked. Keep the
+   original stage sized for camera calculations and the expanded view. */
+@media (max-width: 730px) {
+  .embedded body:not(.presenting) #scene {
+    position: absolute;
+    left: -200vw;
+    width: 320px;
+    height: 360px;
+    visibility: hidden;
+  }
+  .embedded body:not(.presenting) aside {
+    width: 100%;
+    overflow: visible;
+  }
+  .embedded body:not(.presenting) aside > details {
+    padding-inline: 10px;
+  }
+  .embedded #present {
+    display: none;
+  }
+}

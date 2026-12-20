@@ -275,7 +275,9 @@ let gnmContext,
   retryAt = 0;
 async function gnmLandmarks(image, face) {
   if (
-    self.location.origin !== "http://127.0.0.1:5193" ||
+    !["http://127.0.0.1:5193", "http://127.0.0.1:5194"].includes(
+      self.location.origin,
+    ) ||
     performance.now() < retryAt
   )
     return "MediaPipe · GNM offline";

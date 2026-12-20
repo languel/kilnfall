@@ -4,12 +4,34 @@
 
 Drive SOMA, SOMA Human or Iris with a webcam, local video or scripted studies. Use a current browser with WebGL 2. Start with **Track sample footage**, then try **Camera** and allow video access.
 
+## ThreeEditor worktree
+
+The `codex/threeditor` branch adds Kilnfall to a local ThreeEditor scene. Use Node 24 or later. The host checkout stays separate. If it lives elsewhere, set `THREEDITOR_DIR` to its absolute path.
+
+```sh
+git -C ~/dev/threeditor pull --ff-only origin main
+git clone -b codex/threeditor https://github.com/languel/kilnfall.git ~/dev/kilnfall-editor
+cd ~/dev/kilnfall-editor
+npm ci
+npm run editor
+```
+
+Open the [local editor starter](http://127.0.0.1:5194/#edit=http://127.0.0.1:5194/project/app.json). This URL loads a fresh project. **Save a copy before reloading.** Reopen your copy in the same editor and choose **Turn On** for the trusted Kilnfall add-on if prompted. Keep the local server running for model assets.
+
+1. Open **K** in the viewport toolbar to recover the capture panel. Click the actor name to select it and position it in the scene. Use ThreeEditor's viewport controls for the main camera.
+2. **Live** drives the actor from Study, Camera or Video. **Expand** opens the original studio for its camera presets, comparisons, 3D opacity, wrist dragging, capture exports and advanced controls. **Dock** keeps the session. The editor and studio cameras are independent.
+3. **Record take** records the performance at the editor playhead for up to 12 seconds. Click **Finish take** early if desired. **Timeline** plays and scrubs the solved take. Move the clip or edit the two time keys to retime it. Return to **Live** to capture again.
+4. With a file loaded, choose **Scrub video** to seek the source when moving the paused editor playhead. Time zero means the start of the video. Try a front orthographic viewport with **Stage → Reference plane** and turn on landmarks or skeleton. The editor underlay sits behind the actor, so perspective can change its apparent scale. Use **Expand** for exact studio compositing.
+5. **Set rest pose** saves the current studio pose and appearance for times outside clips. The first take supplies a default rest pose. When clips overlap the latest recorded active take wins.
+
+The scene stores poses and take timing. Source footage, reference layers, studio controls and camera permissions stay in the capture session. The editor needs the local asset server even for saved projects. The optional GNM helper must be started from this branch to accept the editor origin on port 5194. MediaPipe remains the default.
+
 ## Run locally
 
 Install Node.js 24 and run
 
 ```sh
-git clone https://github.com/languel/kilnfall.git
+git clone -b codex/threeditor https://github.com/languel/kilnfall.git
 cd kilnfall
 npm ci
 npm run dev

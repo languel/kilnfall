@@ -13,10 +13,10 @@ const palmRotation = (w, i, m, p) => {
   );
 };
 
-export async function loadIris(bind) {
+export async function loadIris(bind, url) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const { scene } = await loader.loadAsync(
-    new URL("./models/iris.glb", import.meta.url).href,
+    url ?? new URL("./models/iris.glb", import.meta.url).href,
   );
   scene.updateMatrixWorld(true);
   const nodes = {},

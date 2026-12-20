@@ -31,7 +31,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if (self.path != '/landmarks' or
-                self.headers.get('Origin') != 'http://127.0.0.1:5193'):
+                self.headers.get('Origin') not in ('http://127.0.0.1:5193', 'http://127.0.0.1:5194')):
             return self.send_error(403)
         length = size * size * 4
         if self.headers.get('Content-Length') != str(length):
@@ -42,7 +42,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(400)
         data = predict(raw)
         self.send_response(200)
-        self.send_header('Access-Control-Allow-Origin', 'http://127.0.0.1:5193')
+        self.send_header('Access-Control-Allow-Origin', self.headers['Origin'])
         self.send_header('Content-Type', 'application/octet-stream')
         self.send_header('Content-Length', str(len(data)))
         self.end_headers()
