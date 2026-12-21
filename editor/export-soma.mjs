@@ -31,7 +31,7 @@ const uint = (n) => {
 };
 fs.mkdirSync(out, { recursive: true });
 let aPose;
-function exportRig(name) {
+function exportRig(name, meshOnly = false) {
   const gltf = {
     asset: {
       version: "2.0",
@@ -64,32 +64,39 @@ function exportRig(name) {
   function acc(data, meta) {
     return gltf.accessors.push({ ...meta, bufferView: view(data) }) - 1;
   }
-  for (const [i, joint] of soma77.entries()) {
-    const p = sk.parents[i],
-      m = p < 0 ? rest[i] : rest[p].clone().invert().multiply(rest[i]);
-    const t = new Vector3(),
-      q = new Quaternion();
-    m.decompose(t, q, new Vector3());
-    gltf.nodes.push({
-      name: joint,
-      translation: t.toArray(),
-      rotation: q.normalize().toArray(),
+  if (meshOnly) {
+    gltf.scenes[0].nodes = [0];
+    gltf.nodes.push({ name, mesh: 0 });
+    delete gltf.skins;
+    gltf.asset = { version: "2.0", generator: "Kilnfall" };
+  } else {
+    for (const [i, joint] of soma77.entries()) {
+      const p = sk.parents[i],
+        m = p < 0 ? rest[i] : rest[p].clone().invert().multiply(rest[i]);
+      const t = new Vector3(),
+        q = new Quaternion();
+      m.decompose(t, q, new Vector3());
+      gltf.nodes.push({
+        name: joint,
+        translation: t.toArray(),
+        rotation: q.normalize().toArray(),
+      });
+      if (p >= 0) (gltf.nodes[p].children ??= []).push(i);
+    }
+    const inverse = new Float32Array(
+      rest.flatMap((m) => m.clone().invert().toArray()),
+    );
+    gltf.skins.push({
+      joints: soma77.map((_, i) => i),
+      skeleton: 0,
+      inverseBindMatrices: acc(Buffer.from(inverse.buffer), {
+        componentType: 5126,
+        count: 77,
+        type: "MAT4",
+      }),
     });
-    if (p >= 0) (gltf.nodes[p].children ??= []).push(i);
+    gltf.nodes.push({ name, mesh: 0, skin: 0 });
   }
-  const inverse = new Float32Array(
-    rest.flatMap((m) => m.clone().invert().toArray()),
-  );
-  gltf.skins.push({
-    joints: soma77.map((_, i) => i),
-    skeleton: 0,
-    inverseBindMatrices: acc(Buffer.from(inverse.buffer), {
-      componentType: 5126,
-      count: 77,
-      type: "MAT4",
-    }),
-  });
-  gltf.nodes.push({ name, mesh: 0, skin: 0 });
   const attributes = {},
     primitive = { attributes, material: 0 };
   gltf.meshes = [{ primitives: [primitive] }];
@@ -208,7 +215,10 @@ function exportRig(name) {
         if (meta.max) meta.max = max.toArray();
       }
     }
-    for (const [k, v] of Object.entries(p.attributes)) attributes[k] = copy(v);
+    for (const [k, v] of Object.entries(p.attributes)) {
+      if (meshOnly && /^(JOINTS|WEIGHTS)_/.test(k)) continue;
+      attributes[k] = copy(v);
+    }
     primitive.indices = copy(p.indices);
     gltf.materials = src.materials;
     if (src.images) {
@@ -218,15 +228,23 @@ function exportRig(name) {
       }));
       gltf.textures = src.textures;
     }
-    gltf.asset.copyright +=
-      " Sculpture by Unstill. " +
-      (process.env.UNSTILL_RIGHTS || "Local study only.");
+    const sculpture =
+      "Original sculpture by Unstill. CC0 1.0 Universal https://creativecommons.org/publicdomain/zero/1.0/";
+    gltf.asset.copyright = meshOnly ? sculpture : sculpture + " " + credit;
+    gltf.asset.extras = {
+      ...gltf.asset.extras,
+      meshLicense: "CC0-1.0",
+      ...(!meshOnly && { rigLicense: "Apache-2.0" }),
+    };
   }
   gltf.buffers.push({ byteLength: size });
   const doc = Buffer.from(JSON.stringify(gltf)),
     header = Buffer.concat([doc, Buffer.alloc((4 - (doc.length % 4)) % 4, 32)]);
   fs.writeFileSync(
-    out + "/" + (name === "soma77" ? name : "unstill-" + name) + ".glb",
+    out +
+      (meshOnly ? "/cc0/" : "/") +
+      (name === "soma77" ? name : "unstill-" + name) +
+      ".glb",
     Buffer.concat([
       Buffer.from("glTF"),
       uint(2),
@@ -241,6 +259,10 @@ function exportRig(name) {
   );
 }
 exportRig("soma77");
-if (figures)
-  for (const n of ["aril", "axis", "brijn", "cinder", "lattice", "mannequin"])
+if (figures) {
+  fs.mkdirSync(out + "/cc0", { recursive: true });
+  for (const n of ["aril", "axis", "brijn", "cinder", "lattice", "mannequin"]) {
     exportRig(n);
+    exportRig(n, true);
+  }
+}

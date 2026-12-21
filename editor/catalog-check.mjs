@@ -42,11 +42,37 @@ try {
           "three/addons/libs/meshopt_decoder.module.js"
         ),
         { bindRig, sceneRig } = await import("/editor/rig.js");
-      const { scene: root } = await new GLTFLoader()
+      const { scene: root, parser } = await new GLTFLoader()
         .setMeshoptDecoder(MeshoptDecoder)
         .loadAsync("/model");
+      const doc = parser.json;
+      if (
+        doc.asset.extras?.meshLicense === "CC0-1.0" &&
+        !doc.asset.extras.rigLicense
+      ) {
+        if (
+          doc.skins ||
+          doc.animations ||
+          doc.nodes.length !== 1 ||
+          !doc.meshes.length ||
+          doc.meshes.some((mesh) =>
+            mesh.primitives.some((p) =>
+              Object.keys(p.attributes).some((a) =>
+                /^(JOINTS|WEIGHTS)_/.test(a),
+              ),
+            ),
+          )
+        )
+          throw Error("CC0 sculpture must contain only the unrigged artwork");
+        return { count: 0, error: 0, meshOnly: true };
+      }
       const mapping = bindRig(root),
         count = Object.keys(mapping).length;
+      if (
+        doc.asset.extras?.rigLicense === "Apache-2.0" &&
+        (count !== 77 || !doc.asset.extras.license.includes("Apache License"))
+      )
+        throw Error("Incomplete SOMA77 binding or missing notice");
       root.rotation.y = 0.25;
       root.position.x = 1;
       const rig = sceneRig(root, mapping);
@@ -110,7 +136,7 @@ try {
     });
     console.log(id, result);
     assert(result.error < 0.00001);
-    if (process.env.POSTERS)
+    if (process.env.POSTERS && url)
       writeFileSync(
         process.env.POSTERS + "/" + id + ".webp",
         Buffer.from(url.split(",")[1], "base64"),

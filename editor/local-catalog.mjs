@@ -34,7 +34,8 @@ for (const item of catalog) {
 }
 for (const file of files) {
   const id = file.slice(0, -4);
-  if (catalog.some((r) => r.id === id)) continue;
+  const index = catalog.findIndex((r) => r.id === id);
+  if (index !== -1) catalog.splice(index, 1);
   const name = id.slice(8);
   catalog.push({
     id,
@@ -47,7 +48,7 @@ for (const file of files) {
     collections: ["3d"],
     keywords: ["SOMA", "SOMA77", "Kilnfall", "Unstill"],
     tags: ["character", "rigged", "person"],
-    rights: { status: "unknown", license: "Local use only" },
+    rights: { status: "licensed", license: "CC0-1.0 AND Apache-2.0" },
     thumb: id + ".webp",
     poster: id + ".webp",
     media: file,
